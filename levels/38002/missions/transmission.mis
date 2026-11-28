@@ -1,0 +1,1146 @@
+// @include "~/data/interiors_pq/bouncy.jpg"
+
+new MaterialProperty(PQUPBouncyMaterial) {
+	friction = 1;
+	restitution = 2;
+	force = 15;
+};
+
+addMaterialMapping("bouncy" , PQUPBouncyMaterial);
+
+// thanks claude
+
+datablock StaticShapeData(Cloud24PQUP : Cloud24) {
+	className = "Scenery";
+	superCategory = "Scenery";
+	category = "Clouds";
+	shapeFile = "~/data/shapes_pqup/clouds/Cloud24.dts";
+	skin[0] = "base";
+	skin[1] = "b03";
+	skin[2] = "b04";
+	skin[3] = "b05";
+	skin[4] = "b06";
+	skin[5] = "b07";
+	skin[6] = "b08";
+	skin[7] = "b09";
+	skin[8] = "b10";
+	skin[9] = "b11";
+
+	customField[0, "field"  ] = "skin";
+	customField[0, "type"   ] = "string";
+	customField[0, "name"   ] = "Skin Name";
+	customField[0, "desc"   ] = "Which skin to use (see skin selector).";
+	customField[0, "default"] = "";
+};
+function syncObjectRotationWithCamera(%shapeId)
+{
+    if (!isObject(%shapeId))
+        return;
+
+    %client = LocalClientConnection;
+    if (isObject(%client))
+    {
+        %controlObj = %client.getControlObject();
+        
+        if (isObject(%controlObj))
+        {
+            %shapePos = %shapeId.getPosition();
+            %targetPos = "";
+
+            if (%controlObj.getClassName() $= "Marble")
+            {
+                %targetPos = %controlObj.getPosition();
+            }
+            else
+            {
+                %targetPos = getWords(%controlObj.getTransform(), 0, 2);
+            }
+
+            if (%targetPos !$= "")
+            {
+                %dirX = getWord(%targetPos, 0) - getWord(%shapePos, 0);
+                %dirY = getWord(%targetPos, 1) - getWord(%shapePos, 1);
+                %dirZ = getWord(%targetPos, 2) - getWord(%shapePos, 2);
+
+                if (%dirX == 0 && %dirY == 0)
+                    %dirY = 0.1;
+
+                %yaw = mAtan(%dirX, %dirY);
+
+                %dist2D = mSqrt((%dirX * %dirX) + (%dirY * %dirY));
+                %pitch = mAtan(%dirZ, %dist2D);
+
+                if (%controlObj.getClassName() $= "Marble")
+                {
+                    %yaw = (-%yaw) + 3.14159265; 
+                    
+                    %pitch = -%pitch; 
+                }
+                else
+                {
+                    %yaw = -%yaw;
+                    %pitch = %pitch;
+                }
+
+                %eulerRot = %pitch SPC "0" SPC %yaw;
+                %matrix = MatrixCreateFromEuler(%eulerRot);
+                %finalRot = getWords(%matrix, 3, 6);
+
+                %shapeId.setTransform(%shapePos SPC %finalRot);
+            }
+        }
+    }
+
+    %shapeId.cameraSyncSchedule = schedule(32, %shapeId, "syncObjectRotationWithCamera", %shapeId);
+}
+
+function Cloud24PQUP::onAdd(%this, %obj)
+{
+    syncObjectRotationWithCamera(%obj);
+	%obj.playThread(0, "M");
+}
+
+function Cloud24PQUP::onRemove(%this, %obj)
+{
+    cancel(%obj.cameraSyncSchedule);
+}
+
+datablock ItemData(GemItemPQUP : GemItem) {
+	superCategory = "gems";
+	category = "PQUP";
+
+	shapeFile = "~/data/shapes_pqup/gems/customGem.dts";
+	skin[0] = "base";
+	skin[1] = "purple";
+	skin[2] = "red";
+	skin[3] = "orange";
+	skin[4] = "black";
+	skin[5] = "pink";
+	skin[6] = "green";
+	skin[7] = "platinum";
+	skin[8] = "blue";
+   skin[9] = "yellow";
+	
+	pickupName = "a gem!";
+
+	fxEmitter[0] = "GemEmitter";
+
+	customField[0, "field"  ] = "skin";
+	customField[0, "type"   ] = "string";
+	customField[0, "name"   ] = "Skin Name";
+	customField[0, "desc"   ] = "Which skin color to use (see skin selector.)";
+	customField[0, "default"] = "";
+};
+
+datablock ItemData(GemItemGatePQUP : GemItemPQUP) {
+	superCategory = "gems";
+	category = "PQUP";
+
+ 	skin = "purple";
+	shapeFile = "~/data/shapes_pqup/gems/gemGate.dts";
+};
+
+datablock ItemData(GemItemPQUP : GemItem) {
+	superCategory = "gems";
+	category = "PQUP";
+
+ 	skin = "purple";
+	shapeFile = "~/data/shapes_pqup/gems/customGem.dts";
+};
+// stolen from PQ's scripts
+datablock ItemData(TimeTravelItemPQUP : TimeTravelItem) {
+	// Mission editor category
+	superCategory = "PowerUps";
+	category = "PQUP";
+
+	// Basic Item properties
+	pickupAudio = nothing;
+	shapeFile = "~/data/shapes_pqup/powerups/timetravel.dts";
+	mass = 1;
+	friction = 1;
+	elasticity = 0.3;
+	emap = false;
+
+	// Dynamic properties defined by the scripts
+	noRespawn = true;
+	maxInventory = 1;
+	noPickupMessage = true;
+
+	//For ::timeCheck() to replace if the time is negative
+	replacement = "TimePenaltyItem";
+
+	//For the time message
+	messageColor = "99ff99";
+	grayMessageColor = "cccccc";
+
+	customField[0, "field"  ] = "timeBonus";
+	customField[0, "type"   ] = "time";
+	customField[0, "name"   ] = "Time Bonus";
+	customField[0, "desc"   ] = "Bonus time to add.";
+	customField[0, "default"] = $Game::TimeTravelBonus;
+};
+
+datablock ItemData(TimeTravelItem_PQ : TimeTravelItem) {
+	shapeFile = "~/data/shapes_pq/Gameplay/Powerups/timetravel.dts";
+
+	//For ::timeCheck() to replace if the time is negative
+	replacement = "TimePenaltyItem_PQ";
+};
+
+datablock ItemData(TimeTravelItemGatePQUP : TimeTravelItem) {
+	superCategory = "PowerUps";
+	category = "PQUP";
+
+ 	skin = "purple";
+	shapeFile = "~/data/shapes_pqup/powerups/powerupGate.dts";
+};
+
+datablock ItemData(gateCorner : gateCorner) {
+	superCategory = "scenery";
+	category = "PQUP";
+
+	shapeFile = "~/data/shapes_pqup/gems/gateCorner.dts";
+};
+
+//--- OBJECT WRITE BEGIN ---
+new SimGroup(MissionGroup) {
+
+   new ScriptObject(MissionInfo) {
+         artist = "zyphor, additional textures by ILFC (Dozenalist)";
+         awesomeTime = "24525";
+         customRadarRule = "0";
+         desc = "PQ Marble it Up! Mashup Beginner Mission 6";
+         game = "PlatinumQuest";
+         gameMode = "null";
+         level = "6";
+         music = "Riding the Edge.ogg";
+         name = "PQ UP! B06: Transistor";
+         platinumTime = "34125";
+         radar = "1";
+         trivia = "Song used: Riding the Edge by Solovox";
+         type = "Platinum Quest";
+         ultimateTime = "27500";
+   };
+   new SimGroup(MissionData) {
+
+      new Sky(Sky) {
+         position = "336 136 0";
+         rotation = "1 0 0 0";
+         scale = "1 1 1";
+         materialList = "~/data/skies/Frozen Galaxy/sky_day.dml";
+         cloudHeightPer[0] = "0";
+         cloudHeightPer[1] = "0";
+         cloudHeightPer[2] = "0";
+         cloudSpeed1 = "0.0001";
+         cloudSpeed2 = "0.0002";
+         cloudSpeed3 = "0.0003";
+         visibleDistance = "2000";
+         fogDistance = "300";
+         fogColor = "0.6 0.6 0.6 1";
+         fogStorm1 = "0";
+         fogStorm2 = "0";
+         fogStorm3 = "0";
+         fogVolume1 = "-1 7.45949e-31 1.3684e-38";
+         fogVolume2 = "-1 1.07208e-14 8.756e-14";
+         fogVolume3 = "-1 5.1012e-10 2.05098e-08";
+         fogVolumeColor1 = "128 128 128 0";
+         fogVolumeColor2 = "128 128 128 4e-06";
+         fogVolumeColor3 = "128 128 128 1.44355e+07";
+         windVelocity = "1 0 0";
+         windEffectPrecipitation = "0";
+         SkySolidColor = "0.6 0.6 0.6 1";
+         useSkyTextures = "1";
+         renderBottomTexture = "1";
+         noRenderBans = "1";
+      };
+      new MissionArea(MissionArea) {
+         area = "-360 -648 720 1296";
+         flightCeiling = "300";
+         flightCeilingRange = "20";
+            locked = "true";
+      };
+   };
+   new Sun() {
+      direction = "0.792851 -0.424175 -0.437564";
+      color = "1 1 0.4 1";
+      ambient = "0.8 0.8 0.8 1";
+   };
+   new SimGroup(SceneryGroup) {
+
+      new StaticShape() {
+         position = "-26 -38.25 0";
+         rotation = "1 0 0 0";
+         scale = "15 15 15";
+         dataBlock = "OrbitingClouds";
+            locked = "1";
+            reverse = "0";
+      };
+      new StaticShape() {
+         position = "-26 -38.25 0";
+         rotation = "1 0 0 0";
+         scale = "10 10 10";
+         dataBlock = "OrbitingClouds";
+            locked = "1";
+            reverse = "1";
+      };
+   };
+   new SimGroup(HelpBubbleGroup) {
+
+      new StaticShape() {
+         position = "48 64 5.75";
+         rotation = "1 0 0 0";
+         scale = "1 1 1";
+         dataBlock = "HelpBubble";
+            disable = "0";
+            displayonce = "1";
+            extended = "0";
+            persistTime = "4000";
+            text = "Gray floors removes your ability to jump.";
+            triggerRadius = "5";
+      };
+   };
+   new SimGroup(PathNodeGroup) {
+
+      new StaticShape(zigg1P1) {
+         position = "14.25 11.5 124.25";
+         rotation = "1 0 0 0";
+         scale = "8 8 8";
+         dataBlock = "PathNode";
+            bezier = "0";
+            branchNodes = " ";
+            delay = "0";
+            FinalRotOffset = "1 0 0 0";
+            nextNode = "zigg1P2";
+            placed = "1";
+            reverseRotation = "0";
+            RotationMultiplier = "1";
+            smooth = "0";
+            SmoothEnd = "0";
+            SmoothStart = "0";
+            speed = "0";
+            Spline = "0";
+            timeToNext = "5000";
+            usePosition = "1";
+            useRotation = "1";
+            useScale = "0";
+      };
+      new StaticShape(zigg1P2) {
+         position = "14.25 11.5 124.25";
+         rotation = "0 0 1 180";
+         scale = "8 8 8";
+         dataBlock = "PathNode";
+            bezier = "0";
+            branchNodes = " ";
+            delay = "0";
+            FinalRotOffset = "1 0 0 0";
+            nextNode = "zigg1P1";
+            placed = "1";
+            reverseRotation = "0";
+            RotationMultiplier = "1";
+            smooth = "0";
+            SmoothEnd = "0";
+            SmoothStart = "0";
+            speed = "0";
+            Spline = "0";
+            timeToNext = "5000";
+            usePosition = "1";
+            useRotation = "1";
+            useScale = "0";
+      };
+      new StaticShape(zigg2P2) {
+         position = "251 -22 277";
+         rotation = "0 0 1 180";
+         scale = "12 12 12";
+         dataBlock = "PathNode";
+            bezier = "0";
+            branchNodes = " ";
+            delay = "0";
+            FinalRotOffset = "1 0 0 0";
+            nextNode = "zigg2P1";
+            placed = "1";
+            reverseRotation = "0";
+            RotationMultiplier = "1";
+            smooth = "0";
+            SmoothEnd = "0";
+            SmoothStart = "0";
+            speed = "0";
+            Spline = "0";
+            timeToNext = "10000";
+            usePosition = "1";
+            useRotation = "1";
+            useScale = "0";
+      };
+      new StaticShape(zigg2P1) {
+         position = "251 -22 277";
+         rotation = "1 0 0 0";
+         scale = "12 12 12";
+         dataBlock = "PathNode";
+            bezier = "0";
+            branchNodes = " ";
+            delay = "0";
+            FinalRotOffset = "1 0 0 0";
+            nextNode = "zigg2P2";
+            placed = "1";
+            reverseRotation = "0";
+            RotationMultiplier = "1";
+            smooth = "0";
+            SmoothEnd = "0";
+            SmoothStart = "0";
+            speed = "0";
+            Spline = "0";
+            timeToNext = "10000";
+            usePosition = "1";
+            useRotation = "1";
+            useScale = "0";
+      };
+      new StaticShape(gearp1slow) {
+         position = "0 0 0";
+         rotation = "1 0 0 0";
+         scale = "1 1 1";
+         dataBlock = "PathNode";
+            bezier = "0";
+            branchNodes = " ";
+            delay = "0";
+            FinalRotOffset = "1 0 0 0";
+            nextNode = "gearp2slow";
+            placed = "1";
+            reverseRotation = "0";
+            RotationMultiplier = "1";
+            smooth = "0";
+            SmoothEnd = "0";
+            SmoothStart = "0";
+            speed = "0";
+            Spline = "0";
+            timeToNext = "7000";
+            usePosition = "0";
+            useRotation = "1";
+            useScale = "0";
+      };
+      new StaticShape(gearp2slow) {
+         position = "0 0 0";
+         rotation = "0 0 1 180";
+         scale = "1 1 1";
+         dataBlock = "PathNode";
+            bezier = "0";
+            branchNodes = " ";
+            delay = "0";
+            FinalRotOffset = "1 0 0 0";
+            nextNode = "gearp1slow";
+            placed = "1";
+            reverseRotation = "0";
+            RotationMultiplier = "1";
+            smooth = "0";
+            SmoothEnd = "0";
+            SmoothStart = "0";
+            speed = "0";
+            Spline = "0";
+            timeToNext = "7000";
+            usePosition = "0";
+            useRotation = "1";
+            useScale = "0";
+      };
+      new StaticShape(gearp1med) {
+         position = "0 0 -1";
+         rotation = "1 0 0 0";
+         scale = "1 1 1";
+         dataBlock = "PathNode";
+            bezier = "0";
+            branchNodes = " ";
+            delay = "0";
+            FinalRotOffset = "1 0 0 0";
+            nextNode = "gearp2med";
+            placed = "1";
+            reverseRotation = "0";
+            RotationMultiplier = "1";
+            smooth = "0";
+            SmoothEnd = "0";
+            SmoothStart = "0";
+            speed = "0";
+            Spline = "0";
+            timeToNext = "5000";
+            usePosition = "0";
+            useRotation = "1";
+            useScale = "0";
+      };
+      new StaticShape(gearp2med) {
+         position = "0 0 -1";
+         rotation = "0 0 1 180";
+         scale = "1 1 1";
+         dataBlock = "PathNode";
+            bezier = "0";
+            branchNodes = " ";
+            delay = "0";
+            FinalRotOffset = "1 0 0 0";
+            nextNode = "gearp1med";
+            placed = "1";
+            reverseRotation = "0";
+            RotationMultiplier = "1";
+            smooth = "0";
+            SmoothEnd = "0";
+            SmoothStart = "0";
+            speed = "0";
+            Spline = "0";
+            timeToNext = "5000";
+            usePosition = "0";
+            useRotation = "1";
+            useScale = "0";
+      };
+      new StaticShape(gearp2fast) {
+         position = "0 0 -2";
+         rotation = "0 0 1 180";
+         scale = "1 1 1";
+         dataBlock = "PathNode";
+            bezier = "0";
+            branchNodes = " ";
+            delay = "0";
+            FinalRotOffset = "1 0 0 0";
+            nextNode = "gearp1fast";
+            placed = "1";
+            reverseRotation = "0";
+            RotationMultiplier = "1";
+            smooth = "0";
+            SmoothEnd = "0";
+            SmoothStart = "0";
+            speed = "0";
+            Spline = "0";
+            timeToNext = "3000";
+            usePosition = "0";
+            useRotation = "1";
+            useScale = "0";
+      };
+      new StaticShape(gearp1fast) {
+         position = "0 0 -2";
+         rotation = "1 0 0 0";
+         scale = "1 1 1";
+         dataBlock = "PathNode";
+            bezier = "0";
+            branchNodes = " ";
+            delay = "0";
+            FinalRotOffset = "1 0 0 0";
+            nextNode = "gearp2fast";
+            placed = "1";
+            reverseRotation = "0";
+            RotationMultiplier = "1";
+            smooth = "0";
+            SmoothEnd = "0";
+            SmoothStart = "0";
+            speed = "0";
+            Spline = "0";
+            timeToNext = "3000";
+            usePosition = "0";
+            useRotation = "1";
+            useScale = "0";
+      };
+      new StaticShape(gearp1slowest) {
+         position = "0 0 -3";
+         rotation = "1 0 0 0";
+         scale = "1 1 1";
+         dataBlock = "PathNode";
+            bezier = "0";
+            branchNodes = " ";
+            delay = "0";
+            FinalRotOffset = "1 0 0 0";
+            nextNode = "gearp2slowest";
+            placed = "1";
+            reverseRotation = "0";
+            RotationMultiplier = "1";
+            smooth = "0";
+            SmoothEnd = "0";
+            SmoothStart = "0";
+            speed = "0";
+            Spline = "0";
+            timeToNext = "15000";
+            usePosition = "0";
+            useRotation = "1";
+            useScale = "0";
+      };
+      new StaticShape(gearp2slowest) {
+         position = "0 0 -3";
+         rotation = "0 0 1 180";
+         scale = "1 1 1";
+         dataBlock = "PathNode";
+            bezier = "0";
+            branchNodes = " ";
+            delay = "0";
+            FinalRotOffset = "1 0 0 0";
+            nextNode = "gearp1slowest";
+            placed = "1";
+            reverseRotation = "0";
+            RotationMultiplier = "1";
+            smooth = "0";
+            SmoothEnd = "0";
+            SmoothStart = "0";
+            speed = "0";
+            Spline = "0";
+            timeToNext = "15000";
+            usePosition = "0";
+            useRotation = "1";
+            useScale = "0";
+      };
+      new StaticShape(CameraPath1) {
+         position = "75.9702 18.0381 6.45408";
+         rotation = "0.131171 0.0435007 -0.990405 37.0259";
+         scale = "1 1 1";
+         dataBlock = "PathNode";
+            nextNode = "CameraPath1";
+            placed = "1";
+            reverseRotation = "0";
+            timeToNext = "3000";
+            usePosition = "1";
+            useRotation = "1";
+            useScale = "0";
+      };
+   };
+   new StaticShape(StartPoint) {
+      position = "0 0 2.75";
+      rotation = "1 0 0 0";
+      scale = "1 1 1";
+      dataBlock = "StartPad_PQ";
+         locked = "1";
+         skin = "blue";
+   };
+   new InteriorInstance() {
+      position = "14.25 11.5 124.25";
+      rotation = "1 0 0 0";
+      scale = "8 8 8";
+      interiorFile = "~/data/interiors_pq/custom/zyphor\'s/PQUP/PQUPZiggurat.dif";
+      useGLLighting = "0";
+      showTerrainInside = "0";
+         locked = "1";
+         Path = "zigg1P1";
+   };
+   new InteriorInstance() {
+      position = "251 -22 277";
+      rotation = "1 0 0 0";
+      scale = "12 12 12";
+      interiorFile = "~/data/interiors_pq/custom/zyphor\'s/PQUP/PQUPZiggurat.dif";
+      useGLLighting = "0";
+      showTerrainInside = "0";
+         locked = "1";
+         Path = "zigg2P1";
+   };
+   new StaticShape() {
+      position = "0 0 -250";
+      rotation = "1 0 0 0";
+      scale = "1 1 1";
+      dataBlock = "Astrolabe";
+         locked = "1";
+   };
+   new InteriorInstance() {
+      position = "0 0 -0.4375";
+      rotation = "1 0 0 0";
+      scale = "1.25 1.25 1.25";
+      interiorFile = "~/data/interiors_pq/custom/zyphor\'s/PQUP/PQUP Gear 8 Teeth.dif";
+      useGLLighting = "0";
+      showTerrainInside = "0";
+         Path = "gearp1slow";
+   };
+   new InteriorInstance() {
+      position = "4.25 30.25 1.375";
+      rotation = "1 0 0 0";
+      scale = "0.5 0.5 0.5";
+      interiorFile = "~/data/interiors_pq/custom/zyphor\'s/PQUP/PQUP Gear 4 Teeth.dif";
+      useGLLighting = "0";
+      showTerrainInside = "0";
+         Path = "gearp1slow";
+   };
+   new InteriorInstance() {
+      position = "-4.25 40 1.375";
+      rotation = "1 0 0 0";
+      scale = "0.5 0.5 0.5";
+      interiorFile = "~/data/interiors_pq/custom/zyphor\'s/PQUP/PQUP Gear 4 Teeth.dif";
+      useGLLighting = "0";
+      showTerrainInside = "0";
+         Path = "gearp1med";
+   };
+   new StaticShape() {
+      position = "-4.00381 13.9992 1.74931";
+      rotation = "0 0 -1 22.5";
+      scale = "1 1 1";
+      dataBlock = "RoadsignYellow";
+         skin = "Caution";
+   };
+   new StaticShape() {
+      position = "4 14 1.74931";
+      rotation = "0 0 1 33.7502";
+      scale = "1 1 1";
+      dataBlock = "RoadsignYellow";
+         skin = "NoFunAllowed";
+   };
+   new InteriorInstance() {
+      position = "0 64.25 -0.875";
+      rotation = "1 0 0 0";
+      scale = "1.5 1.5 1.5";
+      interiorFile = "~/data/interiors_pq/custom/zyphor\'s/PQUP/PQUP Gear 4 Teeth.dif";
+      useGLLighting = "0";
+      showTerrainInside = "0";
+         Path = "gearp1slowest";
+   };
+   new Item() {
+      position = "0 64 4.25";
+      rotation = "1 0 0 0";
+      scale = "1 1 1";
+      dataBlock = "TimeTravelItem_PQ";
+      collidable = "0";
+      static = "1";
+      rotate = "1";
+         noRespawn = "1";
+         skin = "base";
+         timeBonus = "3000";
+   };
+   new StaticShape(check1) {
+      position = "18.001 63.9757 1.76";
+      rotation = "0 0 1 90.0002";
+      scale = "2 2 2";
+      dataBlock = "Checkpoint_MBXP";
+         chkcollide = "0";
+         disableOOB = "0";
+         gravity = "0";
+   };
+   new Trigger() {
+      position = "16 66 1.75";
+      rotation = "1 0 0 0";
+      scale = "4 4 4";
+      dataBlock = "CheckpointTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         add = "0 0 3";
+         gravity = "0";
+         respawnPoint = "check1";
+   };
+   new StaticShape() {
+      position = "-4.25194 47.7498 1.74931";
+      rotation = "0 0 -1 11.2501";
+      scale = "1 1 1";
+      dataBlock = "RoadsignYellow";
+         skin = "Up";
+   };
+   new InteriorInstance() {
+      position = "58 64.25 1";
+      rotation = "1 0 0 0";
+      scale = "0.75 0.75 1";
+      interiorFile = "~/data/interiors_pq/custom/zyphor\'s/PQUP/PQUP Gear 8 Teeth.dif";
+      useGLLighting = "0";
+      showTerrainInside = "0";
+         Path = "gearp1slow";
+   };
+   new Trigger() {
+      position = "50 72 1.75";
+      rotation = "1 0 0 0";
+      scale = "16 16 0.1";
+      dataBlock = "MarblePhysModTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         marbleAttribute0 = "jumpImpulse";
+         noEmitters = "1";
+         value0 = "0";
+   };
+   new Item() {
+      position = "58 64 4.25";
+      rotation = "1 0 0 0";
+      scale = "1 1 1";
+      dataBlock = "TimeTravelItem_PQ";
+      collidable = "0";
+      static = "1";
+      rotate = "1";
+         noRespawn = "0";
+         skin = "base";
+         timeBonus = "3500";
+   };
+   new Item() {
+      position = "60.75 70.5 1.75";
+      rotation = "1 0 0 0";
+      scale = "2 2 2";
+      dataBlock = "GemItem_PQ";
+      collidable = "0";
+      static = "1";
+      rotate = "1";
+         noParticles = "0";
+         noRespawn = "0";
+   };
+   new InteriorInstance() {
+      position = "58 32.5 -1.375";
+      rotation = "1 0 0 0";
+      scale = "1.5 1.5 1.5";
+      interiorFile = "~/data/interiors_pq/custom/zyphor\'s/PQUP/PQUP Gear 8 Teeth.dif";
+      useGLLighting = "0";
+      showTerrainInside = "0";
+         Path = "gearp1slowest";
+   };
+   new Trigger() {
+      position = "49.9995 37.9953 11.745";
+      rotation = "1 0 0 0";
+      scale = "12.0033 9.97343 4";
+      dataBlock = "CheckpointTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         add = "0 0 3";
+         gravity = "0";
+         respawnPoint = "check2";
+   };
+   new StaticShape(check2) {
+      position = "52.0005 32.9879 11.755";
+      rotation = "0 0 -1 90.0002";
+      scale = "2 2 2";
+      dataBlock = "Checkpoint_MBXP";
+         chkcollide = "0";
+         disableOOB = "0";
+         gravity = "0";
+   };
+   new StaticShape() {
+      position = "57 37.8537 4.4631";
+      rotation = "-1.24246e-07 0.0980173 0.995185 180";
+      scale = "2 2 2";
+      dataBlock = "RoadsignYellow";
+         skin = "HorizontalBothWays";
+   };
+   new Item() {
+      position = "51 33 2.75";
+      rotation = "1 0 0 0";
+      scale = "1 1 1";
+      dataBlock = "TimeTravelItem_PQ";
+      collidable = "0";
+      static = "1";
+      rotate = "1";
+         noRespawn = "1";
+         skin = "base";
+         timeBonus = "2000";
+   };
+   new Item() {
+      position = "63 33 3.75";
+      rotation = "1 0 0 0";
+      scale = "1 1 1";
+      dataBlock = "TimeTravelItem_PQ";
+      collidable = "0";
+      static = "1";
+      rotate = "1";
+         noRespawn = "1";
+         skin = "base";
+         timeBonus = "5000";
+   };
+   new InteriorInstance() {
+      position = "18 27.5 11.375";
+      rotation = "1 0 0 0";
+      scale = "0.5 0.5 0.5";
+      interiorFile = "~/data/interiors_pq/custom/zyphor\'s/PQUP/PQUP Gear 4 Teeth.dif";
+      useGLLighting = "0";
+      showTerrainInside = "0";
+         Path = "gearp1fast";
+   };
+   new InteriorInstance() {
+      position = "28.75 36.25 11.375";
+      rotation = "1 0 0 0";
+      scale = "0.5 0.5 0.5";
+      interiorFile = "~/data/interiors_pq/custom/zyphor\'s/PQUP/PQUP Gear 4 Teeth.dif";
+      useGLLighting = "0";
+      showTerrainInside = "0";
+         Path = "gearp1med";
+   };
+   new StaticShape() {
+      position = "38.0475 29.5123 12.0478";
+      rotation = "0.225158 -0.150445 -0.962637 92.1814";
+      scale = "1 1 1";
+      dataBlock = "RoadsignYellow";
+         skin = "Right";
+   };
+   new StaticShape() {
+      position = "12.5015 33.5075 11.7493";
+      rotation = "0 0 -1 56.2501";
+      scale = "1 1 1";
+      dataBlock = "RoadsignYellow";
+         skin = "HorizontalBothWays";
+   };
+   new Item() {
+      position = "57 33 1.25";
+      rotation = "1 0 0 0";
+      scale = "0.25 0.25 0.25";
+      dataBlock = "NestEgg_PQ";
+      collidable = "0";
+      static = "1";
+      rotate = "1";
+         noRespawn = "0";
+         skin = "green";
+   };
+   new InteriorInstance() {
+      position = "-4.5 30.75 9.125";
+      rotation = "1 0 0 0";
+      scale = "1.5 1.5 1.5";
+      interiorFile = "~/data/interiors_pq/custom/zyphor\'s/PQUP/PQUP Gear 4 Teeth.dif";
+      useGLLighting = "0";
+      showTerrainInside = "0";
+         Path = "gearp1slowest";
+   };
+   new InteriorInstance() {
+      position = "58 64.25 2";
+      rotation = "1 0 0 0";
+      scale = "0.5 0.5 1";
+      interiorFile = "~/data/interiors_pq/custom/zyphor\'s/PQUP/PQUP Gear 8 Teeth.dif";
+      useGLLighting = "0";
+      showTerrainInside = "0";
+         Path = "gearp1slow";
+   };
+   new Trigger(Bounds) {
+      position = "-27.096 -22.6153 -9.09698";
+      rotation = "1 0 0 0";
+      scale = "121.322 161.917 37.1222";
+      dataBlock = "InBoundsTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+   };
+   new InteriorInstance() {
+      position = "-1.5 90.75 10.8125";
+      rotation = "1 0 0 0";
+      scale = "1.25 1.25 1.25";
+      interiorFile = "~/data/interiors_pq/custom/zyphor\'s/PQUP/PQUP Gear 8 Teeth.dif";
+      useGLLighting = "0";
+      showTerrainInside = "0";
+         Path = "gearp1slow";
+   };
+   new SimGroup(AutoInterior_g) {
+         type = "Constructor";
+
+      new SimGroup(MustChange_g) {
+
+         new Path() {
+            isLooping = "0";
+
+            new Marker() {
+               position = "57 33 1.5";
+               rotation = "1 0 0 0";
+               scale = "1 1 1";
+               seqNum = "0";
+               type = "Normal";
+               msToNext = "6000";
+               smoothingType = "Accelerate";
+                  locked = "1";
+            };
+            new Marker() {
+               position = "57 33 11.5";
+               rotation = "1 0 0 0";
+               scale = "1 1 1";
+               seqNum = "1";
+               type = "Normal";
+               msToNext = "4000";
+               smoothingType = "Accelerate";
+                  locked = "1";
+            };
+            new Marker() {
+               position = "57 33 11.5";
+               rotation = "1 0 0 0";
+               scale = "1 1 1";
+               seqNum = "2";
+               type = "Normal";
+               msToNext = "4000";
+               smoothingType = "Accelerate";
+                  locked = "1";
+            };
+            new Marker() {
+               position = "57 33 1.5";
+               rotation = "1 0 0 0";
+               scale = "1 1 1";
+               seqNum = "3";
+               type = "Normal";
+               msToNext = "4000";
+               smoothingType = "Accelerate";
+                  locked = "1";
+            };
+         };
+         new Trigger(MustChange) {
+            position = "0 0 0";
+            rotation = "1 0 0 0";
+            scale = "1 1 1";
+            dataBlock = "TriggerGotoTarget";
+            polyhedron = "54.0000000 30.0000000 7.2490201 0.0000000 6.0000000 0.0000000 6.0000000 0.0000000 0.0000000 0.0000000 0.0000000 -5.5000000";
+               IContinueToTTime = "0";
+               instant = "0";
+               locked = "1";
+               targetTime = "99999";
+         };
+      };
+   };
+   new Item() {
+      position = "-4.5 30.5 14.5";
+      rotation = "1 0 0 0";
+      scale = "1 1 1";
+      dataBlock = "TimeTravelItem_PQ";
+      collidable = "0";
+      static = "1";
+      rotate = "1";
+         noRespawn = "1";
+         skin = "base";
+         timeBonus = "3000";
+   };
+   new StaticShape(EndPoint) {
+      position = "-1.5 93 15.25";
+      rotation = "1 0 0 0";
+      scale = "1 1 1";
+      dataBlock = "EndPad_PQ";
+         skin = "base";
+   };
+   new StaticShape() {
+      position = "-1.5 93 19";
+      rotation = "1 0 0 0";
+      scale = "1 1 1";
+      dataBlock = "RegularFinishlinesign";
+   };
+   new InteriorInstance() {
+      position = "0 0 0";
+      rotation = "1 0 0 0";
+      scale = "1 1 1";
+      interiorFile = "~/data/interiors_pq/custom/zyphor\'s/PQUP/PQUP 13.dif";
+      useGLLighting = "0";
+      showTerrainInside = "0";
+   };
+   new StaticShape() {
+      position = "23.3262 5.26669 4.07779";
+      rotation = "-0.0511687 0.160447 0.985717 145.098";
+      scale = "1 1 1";
+      dataBlock = "Cloud24PQUP";
+         cameraSyncSchedule = "23194";
+   };
+   new StaticShape() {
+      position = "-26.75 27 4.07779";
+      rotation = "-0.0463625 0.107155 0.993161 133.493";
+      scale = "1 1 1";
+      dataBlock = "Cloud24PQUP";
+         cameraSyncSchedule = "23195";
+   };
+   new StaticShape() {
+      position = "-8.39799 29.1369 2.403";
+      rotation = "-0.0451137 0.121857 0.991522 139.686";
+      scale = "1 1 1";
+      dataBlock = "Cloud24PQUP";
+         cameraSyncSchedule = "23196";
+   };
+   new StaticShape() {
+      position = "3 79.25 2.403";
+      rotation = "-0.0226333 0.0966943 0.995057 153.777";
+      scale = "1 1 1";
+      dataBlock = "Cloud24PQUP";
+         cameraSyncSchedule = "23197";
+   };
+   new StaticShape() {
+      position = "28 39.75 2.403";
+      rotation = "-0.0281257 0.132099 0.990837 156.175";
+      scale = "1 1 1";
+      dataBlock = "Cloud24PQUP";
+         cameraSyncSchedule = "23198";
+   };
+   new StaticShape() {
+      position = "69.25 62 2.403";
+      rotation = "-0.00364462 0.120761 0.992675 176.568";
+      scale = "1 1 1";
+      dataBlock = "Cloud24PQUP";
+         cameraSyncSchedule = "23199";
+   };
+   new StaticShape() {
+      position = "42.75 75.25 2.403";
+      rotation = "-0.0125434 0.107538 0.994122 166.771";
+      scale = "1 1 1";
+      dataBlock = "Cloud24PQUP";
+         cameraSyncSchedule = "23200";
+   };
+   new StaticShape() {
+      position = "74.75 36.5 17.075";
+      rotation = "-0.000983324 0.0837806 0.996484 178.66";
+      scale = "1 1 1";
+      dataBlock = "Cloud24PQUP";
+         cameraSyncSchedule = "23201";
+   };
+   new StaticShape() {
+      position = "42.5 51.75 17.075";
+      rotation = "-0.00985474 0.0707903 0.997443 164.19";
+      scale = "1 1 1";
+      dataBlock = "Cloud24PQUP";
+         cameraSyncSchedule = "23202";
+   };
+   new StaticShape() {
+      position = "-27.5 78.5 17.075";
+      rotation = "-0.0156793 0.0496137 0.998645 144.969";
+      scale = "1 1 1";
+      dataBlock = "Cloud24PQUP";
+         cameraSyncSchedule = "23203";
+   };
+   new StaticShape() {
+      position = "15.75 116.75 17.075";
+      rotation = "-0.00733537 0.0458767 0.99892 161.851";
+      scale = "1 1 1";
+      dataBlock = "Cloud24PQUP";
+         cameraSyncSchedule = "23204";
+   };
+   new StaticShape() {
+      position = "25.75 74.5 17.075";
+      rotation = "-0.010092 0.0586259 0.998229 160.499";
+      scale = "1 1 1";
+      dataBlock = "Cloud24PQUP";
+         cameraSyncSchedule = "23205";
+   };
+   new StaticShape() {
+      position = "15.25 -1.75 17.075";
+      rotation = "-0.0370007 0.0964673 0.994648 138.236";
+      scale = "1 1 1";
+      dataBlock = "Cloud24PQUP";
+         cameraSyncSchedule = "23206";
+   };
+   new SimGroup(MustChange_g) {
+
+      new Path() {
+
+         new Marker() {
+            position = "57 33 1.5";
+            rotation = "1 0 0 0";
+            scale = "1 1 1";
+            seqNum = "0";
+            type = "Normal";
+            msToNext = "6000";
+            smoothingType = "Accelerate";
+         };
+         new Marker() {
+            position = "57 33 11.5";
+            rotation = "1 0 0 0";
+            scale = "1 1 1";
+            seqNum = "1";
+            type = "Normal";
+            msToNext = "4000";
+            smoothingType = "Accelerate";
+         };
+         new Marker() {
+            position = "57 33 11.5";
+            rotation = "1 0 0 0";
+            scale = "1 1 1";
+            seqNum = "2";
+            type = "Normal";
+            msToNext = "4000";
+            smoothingType = "Accelerate";
+         };
+         new Marker() {
+            position = "57 33 1.5";
+            rotation = "1 0 0 0";
+            scale = "1 1 1";
+            seqNum = "3";
+            type = "Normal";
+            msToNext = "4000";
+            smoothingType = "Accelerate";
+         };
+      };
+      new Trigger(MustChange) {
+         position = "0 0 0";
+         rotation = "1 0 0 0";
+         scale = "1 1 1";
+         dataBlock = "TriggerGotoTarget";
+         polyhedron = "54.0000000 30.0000000 7.2490201 0.0000000 6.0000000 0.0000000 6.0000000 0.0000000 0.0000000 0.0000000 0.0000000 -5.5000000";
+            IContinueToTTime = "0";
+            instant = "0";
+            targetTime = "99999";
+      };
+      new PathedInterior() {
+         position = "0 0 0";
+         rotation = "1 0 0 0";
+         scale = "1 1 1";
+         dataBlock = "PathedDefault";
+         interiorResource = "~/data/interiors_pq/custom/zyphor\'s/PQUP/PQUP 13.dif";
+         interiorIndex = "0";
+         basePosition = "0 0 0";
+         baseRotation = "1 0 0 0";
+         baseScale = "1 1 1";
+            initialTargetPosition = "0";
+      };
+   };
+};
+//--- OBJECT WRITE END ---
