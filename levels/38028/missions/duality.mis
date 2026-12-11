@@ -1,0 +1,1614 @@
+// @include "~/data/interiors_pq/bouncy.jpg"
+// @include "~/data/interiors_pq/surface_gravity.jpg"
+
+$rescue = 1; // 1 is default, if enabled game will attempt to save the marble from sinking, for some reason that's a bug on rotating interiors
+$ownership = 1; // 1 is default, trigger closest to the marble owns the marble
+datablock TriggerData(RotatableGravityTrigger) {
+	tickPeriodMS = 32;
+	customField[0, "field"         ] = "restoreOnLeave";
+	customField[0, "type"          ] = "boolean";
+	customField[0, "name"          ] = "Restore Gravity on Leave";                                                                      //i like my code organized =)
+	customField[0, "description"   ] = "Makes the marble's gravity 1 0 0 0, so don't use this if your marble is, like 1 0 0 90, etc.";
+	customField[0, "default"       ] = "0";
+};
+
+function RotatableGravityTrigger::onAdd(%this, %obj) {
+	if (%obj.restoreOnLeave $= "")
+		%obj.restoreOnLeave = "0";
+	%obj.setSync("onReceiveTrigger");
+}
+function RotatableGravityTrigger::onInspectApply(%this, %obj) {
+	%obj.setSync("onReceiveTrigger");
+}
+function RotatableGravityTrigger::getCustomFields(%this, %obj) {
+	return "restoreOnLeave";
+}
+
+// helpers
+function debuglog(%trigger, %obj, %tag) {
+	%plat = %trigger.parent;
+	if (!isObject(%plat))
+		%plat = %trigger;
+	%rel = VectorSub(%obj.getPosition(), %plat.getPosition());
+	%down = getWords(vectorOrthoBasis(%plat.getRotation()), 6);
+	%along = VectorDot(%rel, %down);
+	%h = -%along;
+	%r = VectorLen(VectorSub(%rel, VectorScale(%down, %along)));
+	echo("rtt " @ %tag @ " trig=" @ %trigger @ " t=" @ getSimTime() @ " h=" @ %h @ " r=" @ %r);
+}
+
+function pathnodeplatformrescue(%trigger, %obj) {
+	if (!$rescue) return;
+	%plat = %trigger.parent;
+	if (!isObject(%plat)) return;
+	%rel = VectorSub(%obj.getPosition(), %plat.getPosition());
+	%up = VectorScale(getWords(vectorOrthoBasis(%plat.getRotation()), 6), -1);
+	%h = VectorDot(%rel, %up);
+	%planar = VectorSub(%rel, VectorScale(%up, %h));
+
+	if (mAbs(%h) > 0.35) { // remember which owns the marble i think?
+		%plat.ftSide = (%h > 0) ? 1 : -1;
+		return;
+	}
+	if (VectorLen(%planar) > 3.4 || %plat.ftSide $= "") return;
+
+	%newPos = VectorAdd(VectorAdd(%plat.getPosition(), %planar), VectorScale(%up, %plat.ftSide * 0.45));
+	%obj.setTransform(%newPos SPC getWords(%obj.getTransform(), 3, 6));
+	%v = %obj.getVelocity();
+	%obj.setVelocity(VectorSub(%v, VectorScale(%up, VectorDot(%v, %up))));
+	echo("rescue log trig=" @ %trigger @ " t=" @ getSimTime() @ " h=" @ %h @ " r=" @ VectorLen(%planar) @ " side=" @ %plat.ftSide);
+}
+
+function serversidegravity(%trigger, %obj) {
+	if (!isObject(%obj.client)) return;
+	%claimed = %obj.activeGravityTrigger;
+	if (!isObject(%claimed)) {
+		%obj.activeGravityTrigger = %trigger;
+		%obj.client.setGravityDir(vectorOrthoBasis(%trigger.getRotation()), false);
+		return;
+	}
+	if (%claimed != %trigger) return;
+	%obj.client.setGravityDir(vectorOrthoBasis(%trigger.getRotation()), false);
+}
+
+// server side
+function RotatableGravityTrigger::onEnterTrigger(%this, %trigger, %obj) {
+	debuglog(%trigger, %obj, "entered trigger");
+	%trigger.ftObj = %obj;
+	pathnodeplatformrescue(%trigger, %obj);
+	serversidegravity(%trigger, %obj);
+}
+function RotatableGravityTrigger::onLeaveTrigger(%this, %trigger, %obj) {
+	debuglog(%trigger, %obj, "left trigger");
+	pathnodeplatformrescue(%trigger, %obj);
+	if (%trigger.ftObj == %obj)
+		%trigger.ftObj = "";
+	if (%obj.activeGravityTrigger == %trigger)
+		%obj.activeGravityTrigger = "";
+}
+function RotatableGravityTrigger::onTickTrigger(%this, %trigger) {
+	%obj = %trigger.ftObj;
+	if (isObject(%obj))
+		pathnodeplatformrescue(%trigger, %obj);
+}
+
+// client side
+function RotatableGravityTrigger_shouldTriggerForPlayer(%this, %trigger, %player) {
+	return (MPMyMarbleExists() && %player.getId() == MPGetMyMarble().getId());
+}
+function RotatableGravityTrigger_onClientEnterTrigger(%this, %trigger, %user) { Gravity::onClientEnterTrigger(%trigger, %user); }
+function RotatableGravityTrigger_onClientStayTrigger(%this, %trigger, %user) {}
+function RotatableGravityTrigger_onClientLeaveTrigger(%this, %trigger, %user) { Gravity::onClientLeaveTrigger(%trigger, %user); }
+
+function RotatableGravityTrigger_getDistance(%this, %trigger, %player) {
+	if (!$ownership) {
+		if ($Gravity::LastTrigger[%player] == %trigger)
+			return -0.001;
+		return 0;
+	}
+	%d = VectorLen(VectorSub(%player.getPosition(), %trigger.getPosition()));
+	if ($Gravity::LastTrigger[%player] == %trigger)
+		%d -= 0.35; // keep trigger owner until the marble is near the other one (exclusive for rotating platforms)
+	return %d;
+}
+function RotatableGravityTrigger_getRadius(%this, %trigger, %player) { return -1; }
+
+function RotatableGravityTrigger_getDownVector(%this, %trigger, %point) {
+	%ortho = vectorOrthoBasis(%trigger.getRotation());
+	return getWords(%ortho, 6);
+}
+function RotatableGravityTrigger_onPlayerEnter(%this, %trigger, %player) {
+	%trigger.ftEnterTime = getSimTime();
+	%ppos = %player.getWorldBoxCenter();
+	setGravityVector(RotatableGravityTrigger_getDownVector(%this, %trigger, %ppos), false);
+}
+function RotatableGravityTrigger_onPlayerUpdate(%this, %trigger, %player) {
+	%ppos = %player.getWorldBoxCenter();
+	%smooth = (!$inst) || (getSimTime() - %trigger.ftEnterTime < 400);
+	setGravityVector(RotatableGravityTrigger_getDownVector(%this, %trigger, %ppos), !%smooth);
+}
+function RotatableGravityTrigger_onPlayerLeave(%this, %trigger, %player) {
+	echo("player leave: " @ %trigger @ " t=" @ getSimTime());
+	if (%trigger.restoreOnLeave)
+		setGravityVector("0 0 -1", true);
+}
+
+// ok rotatablegravitytrigger shenanigans ends
+
+new MaterialProperty(PQUPBouncyMaterial) {
+	friction = 1;
+	restitution = 2; // i wonder why when falling from a high place it bounces as high as the marble fall distance
+	force = 15;
+};
+
+addMaterialMapping("bouncy" , PQUPBouncyMaterial);
+
+datablock StaticShapeData(Cloud24PQUP : Cloud24) {
+	className = "Scenery";
+	superCategory = "Scenery";
+	category = "Clouds";
+	shapeFile = "~/data/shapes_pqup/clouds/Cloud24.dts";
+	skin[0] = "base";
+	skin[1] = "b03";
+	skin[2] = "b04";
+	skin[3] = "b05";
+	skin[4] = "b06";
+	skin[5] = "b07";
+	skin[6] = "b08";
+	skin[7] = "b09";
+	skin[8] = "b10";
+	skin[9] = "b11";
+
+	customField[0, "field"  ] = "skin";
+	customField[0, "type"   ] = "string";
+	customField[0, "name"   ] = "Skin Name";
+	customField[0, "desc"   ] = "Which skin to use (see skin selector).";
+	customField[0, "default"] = "";
+};
+
+// following clouds thing
+
+function syncObjectRotationWithCamera(%shapeId)
+{
+    if (!isObject(%shapeId))
+        return;
+
+    %client = LocalClientConnection;
+    if (isObject(%client))
+    {
+        %controlObj = %client.getControlObject();
+        
+        if (isObject(%controlObj))
+        {
+            %shapePos = %shapeId.getPosition();
+            %targetPos = "";
+
+            if (%controlObj.getClassName() $= "Marble")
+            {
+                %targetPos = %controlObj.getPosition();
+            }
+            else
+            {
+                %targetPos = getWords(%controlObj.getTransform(), 0, 2);
+            }
+
+            if (%targetPos !$= "")
+            {
+                %dirX = getWord(%targetPos, 0) - getWord(%shapePos, 0);
+                %dirY = getWord(%targetPos, 1) - getWord(%shapePos, 1);
+                %dirZ = getWord(%targetPos, 2) - getWord(%shapePos, 2);
+
+                if (%dirX == 0 && %dirY == 0)
+                    %dirY = 0.1;
+
+                %yaw = mAtan(%dirX, %dirY);
+
+                %dist2D = mSqrt((%dirX * %dirX) + (%dirY * %dirY));
+                %pitch = mAtan(%dirZ, %dist2D);
+
+                if (%controlObj.getClassName() $= "Marble")
+                {
+                    %yaw = (-%yaw) + 3.141592653; 
+                    
+                    %pitch = -%pitch; 
+                }
+                else
+                {
+                    %yaw = -%yaw;
+                    %pitch = %pitch;
+                }
+
+                %eulerRot = %pitch SPC "0" SPC %yaw;
+                %matrix = MatrixCreateFromEuler(%eulerRot);
+                %finalRot = getWords(%matrix, 3, 6);
+
+                %shapeId.setTransform(%shapePos SPC %finalRot);
+            }
+        }
+    }
+
+    %shapeId.cameraSyncSchedule = schedule(32, %shapeId, "syncObjectRotationWithCamera", %shapeId);
+}
+
+function Cloud24PQUP::onAdd(%this, %obj)
+{
+    syncObjectRotationWithCamera(%obj);
+	%obj.playThread(0, "M");
+}
+
+function Cloud24PQUP::onRemove(%this, %obj)
+{
+    cancel(%obj.cameraSyncSchedule);
+}
+
+// da gems
+
+datablock ItemData(GemItemPQUP : GemItem) {
+	superCategory = "gems";
+	category = "PQUP";
+
+	shapeFile = "~/data/shapes_pqup/gems/customGem.dts";
+	skin[0] = "base";
+	skin[1] = "purple";
+	skin[2] = "red";
+	skin[3] = "orange";
+	skin[4] = "black";
+	skin[5] = "pink";
+	skin[6] = "green";
+	skin[7] = "platinum";
+	skin[8] = "blue";
+   skin[9] = "yellow";
+	
+	pickupName = "a gem!";
+
+	fxEmitter[0] = "GemEmitter";
+
+	customField[0, "field"  ] = "skin";
+	customField[0, "type"   ] = "string";
+	customField[0, "name"   ] = "Skin Name";
+	customField[0, "desc"   ] = "Which skin color to use";
+	customField[0, "default"] = "";
+};
+
+datablock ItemData(GemItemGatePQUP : GemItemPQUP) {
+	superCategory = "gems";
+	category = "PQUP";
+
+ 	skin = "purple";
+	shapeFile = "~/data/shapes_pqup/gems/gemGate.dts";
+};
+
+datablock ItemData(GemItemPQUP : GemItem) {
+	superCategory = "gems";
+	category = "PQUP";
+
+ 	skin = "purple";
+	shapeFile = "~/data/shapes_pqup/gems/customGem.dts";
+};
+
+// stolen from PQ's scripts
+
+datablock ItemData(TimeTravelItemPQUP : TimeTravelItem) {
+	// Mission editor category
+	superCategory = "PowerUps";
+	category = "PQUP";
+
+	// Basic Item properties
+	pickupAudio = nothing;
+	shapeFile = "~/data/shapes_pqup/powerups/timetravel.dts";
+	mass = 1;
+	friction = 1;
+	elasticity = 0.3;
+	emap = false;
+
+	// Dynamic properties defined by the scripts
+	noRespawn = true;
+	maxInventory = 1;
+	noPickupMessage = true;
+
+	//For ::timeCheck() to replace if the time is negative
+	replacement = "TimePenaltyItem";
+
+	//For the time message
+	messageColor = "99ff99";
+	grayMessageColor = "cccccc";
+
+	customField[0, "field"  ] = "timeBonus";
+	customField[0, "type"   ] = "time";
+	customField[0, "name"   ] = "Time Bonus";
+	customField[0, "desc"   ] = "Bonus time to add.";
+	customField[0, "default"] = $Game::TimeTravelBonus;
+};
+
+datablock ItemData(TimeTravelItem_PQ : TimeTravelItem) {
+	shapeFile = "~/data/shapes_pq/Gameplay/Powerups/timetravel.dts";
+
+	//For ::timeCheck() to replace if the time is negative
+
+	replacement = "TimePenaltyItem_PQ";
+};
+
+datablock ItemData(gateCorner : gateCorner) {
+	superCategory = "scenery";
+	category = "PQUP";
+
+	shapeFile = "~/data/shapes_pqup/gems/gateCorner.dts";
+};
+
+//whoever is reading this, keep this a secret nobody read this
+
+//--- OBJECT WRITE BEGIN ---
+new SimGroup(MissionGroup) {
+
+   new ScriptObject(MissionInfo) {
+         artist = "zyphor, additional textures by ILFC (Dozenalist)";
+         awesomeTime = "5500";
+         customRadarRule = "0";
+         desc = "PQ Marble it Up! Mashup Beginner Mission 7";
+         eggHint = "You might need to take a step back..";
+         game = "PlatinumQuest";
+         gameMode = "null";
+         level = "7";
+         music = "Fastball.ogg";
+         name = "PQ UP! B07: Duality";
+         platinumTime = "12000";
+         radar = "1";
+         trivia = "Song used:Fastball by Solovox\n\nI\'m sorry, ILFC. I couldn\'t keep the daytime promise. None of the daytime skybox fits well.\n\nAlso. as you might have noticed, the levels have been interconnected in some way. I took inspiration from Mario Kart World, which each of its course is connected. Really adds some lore when you think about it.";
+         type = "Platinum Quest";
+         ultimateTime = "6500";
+   };
+   new SimGroup(MissionData) {
+
+      new Sky(Sky) {
+         position = "336 136 0";
+         rotation = "1 0 0 0";
+         scale = "1 1 1";
+         materialList = "~/data/skies/Dusk Galaxy/sky_day.dml";
+         cloudHeightPer[0] = "0";
+         cloudHeightPer[1] = "0";
+         cloudHeightPer[2] = "0";
+         cloudSpeed1 = "0.0001";
+         cloudSpeed2 = "0.0002";
+         cloudSpeed3 = "0.0003";
+         visibleDistance = "2000";
+         fogDistance = "300";
+         fogColor = "0.6 0.6 0.6 1";
+         fogStorm1 = "0";
+         fogStorm2 = "0";
+         fogStorm3 = "0";
+         fogVolume1 = "-1 7.45949e-31 1.3684e-38";
+         fogVolume2 = "-1 1.07208e-14 8.756e-14";
+         fogVolume3 = "-1 5.1012e-10 2.05098e-08";
+         fogVolumeColor1 = "128 128 128 0";
+         fogVolumeColor2 = "128 128 128 4e-06";
+         fogVolumeColor3 = "128 128 128 1.44355e+07";
+         windVelocity = "1 0 0";
+         windEffectPrecipitation = "0";
+         SkySolidColor = "0.6 0.6 0.6 1";
+         useSkyTextures = "1";
+         renderBottomTexture = "1";
+         noRenderBans = "1";
+      };
+      new MissionArea(MissionArea) {
+         area = "-360 -648 720 1296";
+         flightCeiling = "300";
+         flightCeilingRange = "20";
+            locked = "true";
+      };
+   };
+   new Sun() {
+      direction = "0.792851 -0.424175 -0.437564";
+      color = "1 1 0.4 1";
+      ambient = "0.8 0.8 0.8 1";
+   };
+   new SimGroup(SceneryGroup) {
+
+      new StaticShape() {
+         position = "-26 -38.25 0";
+         rotation = "1 0 0 0";
+         scale = "15 15 15";
+         dataBlock = "OrbitingClouds";
+            locked = "1";
+            reverse = "0";
+      };
+      new StaticShape() {
+         position = "-26 -38.25 0";
+         rotation = "1 0 0 0";
+         scale = "10 10 10";
+         dataBlock = "OrbitingClouds";
+            locked = "1";
+            reverse = "1";
+      };
+      new StaticShape() {
+         position = "4.75 46.5 -1.73788";
+         rotation = "-0.42713 -0.327748 -0.842699 41.6358";
+         scale = "3 3 3";
+         dataBlock = "Rock02";
+      };
+   };
+   new SimGroup(HelpBubbleGroup) {
+   };
+   new SimGroup(PathNodeGroup) {
+
+      new InteriorInstance() {
+         position = "-68.25 162.75 177.25";
+         rotation = "1 0 0 0";
+         scale = "12 12 12";
+         interiorFile = "~/data/interiors_pq/custom/zyphor\'s/PQUP/PQUPZiggurat.dif";
+         useGLLighting = "0";
+         showTerrainInside = "0";
+            locked = "1";
+            Path = "zigg2P1";
+      };
+      new StaticShape(zigg1P1) {
+         position = "-3 -10 198";
+         rotation = "1 0 0 0";
+         scale = "8 8 8";
+         dataBlock = "PathNode";
+            bezier = "0";
+            branchNodes = " ";
+            delay = "0";
+            FinalRotOffset = "1 0 0 0";
+            nextNode = "zigg1P2";
+            placed = "1";
+            reverseRotation = "0";
+            RotationMultiplier = "1";
+            smooth = "0";
+            SmoothEnd = "0";
+            SmoothStart = "0";
+            speed = "0";
+            Spline = "0";
+            timeToNext = "5000";
+            usePosition = "0";
+            useRotation = "1";
+            useScale = "0";
+      };
+      new StaticShape(zigg1P2) {
+         position = "-3 -10 198";
+         rotation = "0 0 1 180";
+         scale = "8 8 8";
+         dataBlock = "PathNode";
+            bezier = "0";
+            branchNodes = " ";
+            delay = "0";
+            FinalRotOffset = "1 0 0 0";
+            nextNode = "zigg1P1";
+            placed = "1";
+            reverseRotation = "0";
+            RotationMultiplier = "1";
+            smooth = "0";
+            SmoothEnd = "0";
+            SmoothStart = "0";
+            speed = "0";
+            Spline = "0";
+            timeToNext = "5000";
+            usePosition = "0";
+            useRotation = "1";
+            useScale = "0";
+      };
+      new StaticShape(zigg2P2) {
+         position = "-68.25 162.75 177.25";
+         rotation = "0 0 1 180";
+         scale = "12 12 12";
+         dataBlock = "PathNode";
+            bezier = "0";
+            branchNodes = " ";
+            delay = "0";
+            FinalRotOffset = "1 0 0 0";
+            nextNode = "zigg2P1";
+            placed = "1";
+            reverseRotation = "0";
+            RotationMultiplier = "1";
+            smooth = "0";
+            SmoothEnd = "0";
+            SmoothStart = "0";
+            speed = "0";
+            Spline = "0";
+            timeToNext = "10000";
+            usePosition = "0";
+            useRotation = "1";
+            useScale = "0";
+      };
+      new StaticShape(zigg2P1) {
+         position = "-68.25 162.75 177.25";
+         rotation = "1 0 0 0";
+         scale = "12 12 12";
+         dataBlock = "PathNode";
+            bezier = "0";
+            branchNodes = " ";
+            delay = "0";
+            FinalRotOffset = "1 0 0 0";
+            nextNode = "zigg2P2";
+            placed = "1";
+            reverseRotation = "0";
+            RotationMultiplier = "1";
+            smooth = "0";
+            SmoothEnd = "0";
+            SmoothStart = "0";
+            speed = "0";
+            Spline = "0";
+            timeToNext = "10000";
+            usePosition = "1";
+            useRotation = "1";
+            useScale = "0";
+      };
+      new StaticShape(CameraPath1) {
+         position = "6.67658 10.1216 2.69044";
+         rotation = "-0.0810885 -0.0146355 -0.996599 20.5304";
+         scale = "1 1 1";
+         dataBlock = "PathNode";
+            nextNode = "CameraPath1";
+            placed = "1";
+            reverseRotation = "0";
+            timeToNext = "3000";
+            usePosition = "1";
+            useRotation = "1";
+            useScale = "0";
+      };
+      new StaticShape(rgt1) {
+         position = "7 52 0.25";
+         rotation = "0 0 1 90.0002";
+         scale = "1 1 1";
+         dataBlock = "PathNode";
+            bezier = "0";
+            branchNodes = " ";
+            delay = "3000";
+            FinalRotOffset = "1 0 0 0";
+            nextNode = "rgt2";
+            placed = "1";
+            reverseRotation = "0";
+            RotationMultiplier = "1";
+            smooth = "1";
+            SmoothEnd = "0";
+            SmoothStart = "0";
+            speed = "0";
+            Spline = "0";
+            timeToNext = "5000";
+            usePosition = "0";
+            useRotation = "1";
+            useScale = "0";
+      };
+      new StaticShape(rgt2) {
+         position = "7 52 0.25";
+         rotation = "0.707108 0.707106 -3.09087e-08 180";
+         scale = "1 1 1";
+         dataBlock = "PathNode";
+            bezier = "0";
+            branchNodes = " ";
+            delay = "3000";
+            FinalRotOffset = "1 0 0 0";
+            nextNode = "rgt1";
+            placed = "1";
+            reverseRotation = "0";
+            RotationMultiplier = "1";
+            smooth = "1";
+            SmoothEnd = "0";
+            SmoothStart = "0";
+            speed = "0";
+            Spline = "0";
+            timeToNext = "5000";
+            usePosition = "0";
+            useRotation = "1";
+            useScale = "0";
+      };
+   };
+   new StaticShape(StartPoint) {
+      position = "0 0 0";
+      rotation = "1 0 0 0";
+      scale = "1 1 1";
+      dataBlock = "StartPad_PQ";
+         locked = "1";
+         skin = "green";
+   };
+   new InteriorInstance() {
+      position = "-3 -10 198";
+      rotation = "1 0 0 0";
+      scale = "8 8 8";
+      interiorFile = "~/data/interiors_pq/custom/zyphor\'s/PQUP/PQUPZiggurat.dif";
+      useGLLighting = "0";
+      showTerrainInside = "0";
+         locked = "1";
+         Path = "zigg1P1";
+   };
+   new StaticShape() {
+      position = "0 0 -250";
+      rotation = "1 0 0 0";
+      scale = "1 1 1";
+      dataBlock = "Astrolabe";
+         locked = "1";
+   };
+   new InteriorInstance() {
+      position = "-2.5 116.25 1.51";
+      rotation = "1 0 0 0";
+      scale = "1 1 1";
+      interiorFile = "~/data/interiors_pq/custom/zyphor\'s/PQUP/PQUP Arch.dif";
+      useGLLighting = "0";
+      showTerrainInside = "0";
+   };
+   new InteriorInstance() {
+      position = "-2.5 68 1.501";
+      rotation = "1 0 0 0";
+      scale = "1 1 1";
+      interiorFile = "~/data/interiors_pq/custom/zyphor\'s/PQUP/PQUP Arch.dif";
+      useGLLighting = "0";
+      showTerrainInside = "0";
+   };
+   new Trigger(Bounds) {
+      position = "-19.2769 -12.75 -11.0107";
+      rotation = "1 0 0 0";
+      scale = "33.1846 170.562 23.3201";
+      dataBlock = "InBoundsTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+   };
+   new InteriorInstance() {
+      position = "-430.75 -418.75 17.4844";
+      rotation = "0.398267 -0.305601 -0.864865 36.584";
+      scale = "1 1 1";
+      interiorFile = "~/data/interiors_pq/custom/zyphor\'s/PQUP/PQUP 13.dif";
+      useGLLighting = "0";
+      showTerrainInside = "0";
+   };
+   new InteriorInstance() {
+      position = "-416.461 -337.576 -7.71799";
+      rotation = "0.636853 -0.367687 -0.677661 24.7439";
+      scale = "0.75 0.75 0.75";
+      interiorFile = "~/data/interiors_pq/custom/zyphor\'s/PQUP/PQUP Gear 4 Teeth.dif";
+      useGLLighting = "0";
+      showTerrainInside = "0";
+   };
+   new InteriorInstance() {
+      position = "-464.698 -366.505 5.70091";
+      rotation = "0.636853 -0.367687 -0.677661 24.7439";
+      scale = "1 1 1";
+      interiorFile = "~/data/interiors_pq/custom/zyphor\'s/PQUP/PQUP Gear 8 Teeth.dif";
+      useGLLighting = "0";
+      showTerrainInside = "0";
+   };
+   new InteriorInstance() {
+      position = "-479.076 -341.914 11.6358";
+      rotation = "0.544652 -0.0717047 0.835591 33.334";
+      scale = "1 1 1";
+      interiorFile = "~/data/interiors_pq/custom/zyphor\'s/PQUP/PQUP Gear 4 Teeth.dif";
+      useGLLighting = "0";
+      showTerrainInside = "0";
+   };
+   new InteriorInstance() {
+      position = "-430.658 -418.711 17.5459";
+      rotation = "0.180356 -0.235045 -0.955105 64.2561";
+      scale = "1 1 1";
+      interiorFile = "~/data/interiors_pq/custom/zyphor\'s/PQUP/PQUP Gear 8 Teeth.dif";
+      useGLLighting = "0";
+      showTerrainInside = "0";
+   };
+   new InteriorInstance() {
+      position = "-138 713 11.2898";
+      rotation = "0.961767 -0.257705 -0.0926915 190.591";
+      scale = "1 1 1";
+      interiorFile = "~/data/interiors_pq/custom/zyphor\'s/PQUP/PQUP 10.dif";
+      useGLLighting = "0";
+      showTerrainInside = "0";
+   };
+   new InteriorInstance() {
+      position = "320.415 -1746.03 -47.1257";
+      rotation = "0.124492 0.300549 0.945607 47.3107";
+      scale = "1 1 1";
+      interiorFile = "~/data/interiors_pq/custom/zyphor\'s/PQUP/PQUP 9-10.dif";
+      useGLLighting = "0";
+      showTerrainInside = "0";
+   };
+   new InteriorInstance() {
+      position = "320.415 -1746.03 -47.1257";
+      rotation = "0.124492 0.300549 0.945607 47.3107";
+      scale = "1 1 1";
+      interiorFile = "~/data/interiors_pq/custom/zyphor\'s/PQUP/PQUP 9.dif";
+      useGLLighting = "0";
+      showTerrainInside = "0";
+   };
+   new InteriorInstance() {
+      position = "324.099 -1741.94 -46.039";
+      rotation = "0.124492 0.300549 0.945607 47.3107";
+      scale = "1 1 1";
+      interiorFile = "~/data/interiors_pq/custom/zyphor\'s/PQUP/PQUP 9-2.dif";
+      useGLLighting = "0";
+      showTerrainInside = "0";
+   };
+   new InteriorInstance() {
+      position = "216.421 -1910.93 -26.2693";
+      rotation = "0.124492 0.300549 0.945607 47.3107";
+      scale = "1 1 1";
+      interiorFile = "~/data/interiors_pq/custom/zyphor\'s/PQUP/PQUP 9-3.dif";
+      useGLLighting = "0";
+      showTerrainInside = "0";
+   };
+   new InteriorInstance() {
+      position = "276.15 -1851.31 -26.2616";
+      rotation = "0.124492 0.300549 0.945607 47.3107";
+      scale = "1 1 1";
+      interiorFile = "~/data/interiors_pq/custom/zyphor\'s/PQUP/PQUP 9-4.dif";
+      useGLLighting = "0";
+      showTerrainInside = "0";
+   };
+   new InteriorInstance() {
+      position = "169.837 -1932.14 40.9764";
+      rotation = "0.83208 -0.1885 0.521642 91.7407";
+      scale = "1 1 1";
+      interiorFile = "~/data/interiors_pq/custom/zyphor\'s/PQUP/PQUP 9-4.dif";
+      useGLLighting = "0";
+      showTerrainInside = "0";
+   };
+   new InteriorInstance() {
+      position = "392.54 353.457 -108.201";
+      rotation = "-0.48405 0.250563 -0.838399 93.8409";
+      scale = "1 1 1";
+      interiorFile = "~/data/interiors_pq/custom/zyphor\'s/PQUP/PQUP 8.dif";
+      useGLLighting = "0";
+      showTerrainInside = "0";
+   };
+   new InteriorInstance() {
+      position = "787.197 181.863 -36.8527";
+      rotation = "0.677661 0.519988 0.519988 24.7439";
+      scale = "1 1 1";
+      interiorFile = "~/data/interiors_pq/custom/zyphor\'s/PQUP/PQUP 2.dif";
+      useGLLighting = "0";
+      showTerrainInside = "0";
+   };
+   new InteriorInstance() {
+      position = "617.537 -167.797 0.850209";
+      rotation = "0.469879 -0.700318 -0.537373 47.2217";
+      scale = "1 1 1";
+      interiorFile = "~/data/interiors_pq/custom/zyphor\'s/PQUP/PQUP 7.dif";
+      useGLLighting = "0";
+      showTerrainInside = "0";
+   };
+   new InteriorInstance() {
+      position = "-516.389 -858.201 41.2208";
+      rotation = "-0.506889 0.769274 0.388949 215.348";
+      scale = "1 1 1";
+      interiorFile = "~/data/interiors_pq/custom/zyphor\'s/PQUP/PQUP 5.dif";
+      useGLLighting = "0";
+      showTerrainInside = "0";
+   };
+   new InteriorInstance() {
+      position = "-128.25 723.25 34.4224";
+      rotation = "1 0 0 0";
+      scale = "1 1 1";
+      interiorFile = "~/data/interiors_pq/custom/zyphor\'s/PQUP/PQUPZiggurat.dif";
+      useGLLighting = "0";
+      showTerrainInside = "0";
+         Path = "zigg1P1";
+   };
+   new InteriorInstance() {
+      position = "378.5 350.25 -60.4283";
+      rotation = "1 0 0 0";
+      scale = "1 1 1";
+      interiorFile = "~/data/interiors_pq/custom/zyphor\'s/PQUP/PQUPZiggurat.dif";
+      useGLLighting = "0";
+      showTerrainInside = "0";
+         Path = "zigg1P1";
+   };
+   new InteriorInstance() {
+      position = "-429.5 -348.5 14.9351";
+      rotation = "1 0 0 0";
+      scale = "1 1 1";
+      interiorFile = "~/data/interiors_pq/custom/zyphor\'s/PQUP/PQUPZiggurat.dif";
+      useGLLighting = "0";
+      showTerrainInside = "0";
+         Path = "zigg1P1";
+   };
+   new StaticShape(c1) {
+      position = "-6 62 1.01";
+      rotation = "1 0 0 0";
+      scale = "2 2 0";
+      dataBlock = "Checkpoint_MBXP";
+         chkcollide = "0";
+         disableOOB = "0";
+         gravity = "0";
+   };
+   new Trigger() {
+      position = "-10 66 1";
+      rotation = "1 0 0 0";
+      scale = "8 8 8";
+      dataBlock = "CheckpointTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         add = "0 0 3";
+         gravity = "1";
+         respawnPoint = "c1";
+   };
+   new Item() {
+      position = "-4 98 3.75";
+      rotation = "1 0 0 0";
+      scale = "1 1 1";
+      dataBlock = "TimeTravelItem_PQ";
+      collidable = "0";
+      static = "1";
+      rotate = "1";
+         noRespawn = "0";
+         skin = "base";
+         timeBonus = "3000";
+   };
+   new Item() {
+      position = "-8 92 1.5";
+      rotation = "1 0 0 0";
+      scale = "1 1 1";
+      dataBlock = "TimeTravelItem_PQ";
+      collidable = "0";
+      static = "1";
+      rotate = "1";
+         noRespawn = "0";
+         skin = "base";
+         timeBonus = "3000";
+   };
+   new StaticShape(EndPoint) {
+      position = "-6 144 1";
+      rotation = "1 0 0 0";
+      scale = "1 1 1";
+      dataBlock = "EndPad_PQ";
+         skin = "EndPad_PQ";
+   };
+   new StaticShape() {
+      position = "-6 144 5";
+      rotation = "1 0 0 0";
+      scale = "1 1 1";
+      dataBlock = "RegularFinishlinesign";
+   };
+   new StaticShape() {
+      position = "-480.25 -338.25 19.085";
+      rotation = "0.704063 -0.704063 0.0926913 21.1828";
+      scale = "1 1 1";
+      dataBlock = "RegularFinishlinesign";
+   };
+   new StaticShape() {
+      position = "-485.329 -827.954 56.1004";
+      rotation = "1 0 0 120";
+      scale = "1 1 1";
+      dataBlock = "RegularFinishlinesign";
+   };
+   new StaticShape() {
+      position = "618.575 -166.401 3.60251";
+      rotation = "0.469879 -0.700318 -0.537373 47.2218";
+      scale = "1 1 1";
+      dataBlock = "RegularFinishlinesign";
+   };
+   new StaticShape() {
+      position = "768.694 195.425 -37.8033";
+      rotation = "0.677661 0.519988 0.519988 24.7439";
+      scale = "1 1 1";
+      dataBlock = "RegularFinishlinesign";
+   };
+   new StaticShape() {
+      position = "-16.5 -27 0";
+      rotation = "-0.933935 0.0283779 0.356316 9.74839";
+      scale = "1 1 1";
+      dataBlock = "Cloud24PQUP";
+         cameraSyncSchedule = "13492";
+   };
+   new StaticShape() {
+      position = "29.8611 -7.73787 3.15851";
+      rotation = "-0.0604163 -0.0365215 -0.997505 62.4324";
+      scale = "1 1 1";
+      dataBlock = "Cloud24PQUP";
+         cameraSyncSchedule = "13493";
+   };
+   new StaticShape() {
+      position = "-25 10.25 3.15851";
+      rotation = "-0.218475 0.141074 0.965591 67.5437";
+      scale = "1 1 1";
+      dataBlock = "Cloud24PQUP";
+         cameraSyncSchedule = "13494";
+   };
+   new StaticShape() {
+      position = "-23.0458 155.539 4.05373";
+      rotation = "-0.000315184 0.0097121 0.999953 176.283";
+      scale = "1 1 1";
+      dataBlock = "Cloud24PQUP";
+         cameraSyncSchedule = "13495";
+   };
+   new StaticShape() {
+      position = "-4.47055 169.458 4.8012";
+      rotation = "0.000196695 0.00641936 0.999979 183.51";
+      scale = "1 1 1";
+      dataBlock = "Cloud24PQUP";
+         cameraSyncSchedule = "13496";
+   };
+   new StaticShape() {
+      position = "10.7108 145.081 7.55183";
+      rotation = "-0.000272921 -0.00290165 0.999996 190.747";
+      scale = "1 1 1";
+      dataBlock = "Cloud24PQUP";
+         cameraSyncSchedule = "13497";
+   };
+   new StaticShape() {
+      position = "-34.1321 69.558 1.55658";
+      rotation = "-0.00809387 0.0449754 0.998955 159.617";
+      scale = "1 1 1";
+      dataBlock = "Cloud24PQUP";
+         cameraSyncSchedule = "13498";
+   };
+   new StaticShape() {
+      position = "-36 83 3.15851";
+      rotation = "-0.00403603 0.0254213 0.999669 161.963";
+      scale = "1 1 1";
+      dataBlock = "Cloud24PQUP";
+         cameraSyncSchedule = "13499";
+   };
+   new InteriorInstance(rgt) {
+      position = "7 52 0.25";
+      rotation = "0 0 1 90.0002";
+      scale = "1 1 1";
+      interiorFile = "~/data/interiors_pq/custom/zyphor\'s/PQUP/PQUP 14 NE.dif";
+      useGLLighting = "0";
+      showTerrainInside = "0";
+         ftSide = "-1";
+         Path = "rgt1";
+   };
+   new Trigger() {
+      position = "6.99999 49.8932 -0.810139";
+      rotation = "0.65704 0.657038 0.369595 139.432";
+      scale = "4 2 1";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         Parent = "rgt";
+         parentModTrans = "0 0 0 1 0 0 0";
+         parentOffset = "-2 0 -1.25";
+         parentSimple = "0";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "4.99247 52.0194 -2.10201";
+      rotation = "-0.442115 0.437387 -0.783088 104.061";
+      scale = "4 2 1";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         Parent = "rgt";
+         parentModTrans = "0 0 0 1 0 0 600.038126756";
+         parentOffset = "-2 2 -1.25";
+         parentSimple = "0";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-10.1563 68 0.396779";
+      rotation = "1 0 0 0";
+      scale = "8.3125 1 0.103221";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-5.99638 69.162 -2.72202";
+      rotation = "1 0 0 60";
+      scale = "4.15258 2.61393 2.11813";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-5.99638 69.9632 -2.29157";
+      rotation = "1 0 0 30";
+      scale = "4.15258 1 1.35047";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-5.99638 70.72 -2.45455";
+      rotation = "1 0 0 15";
+      scale = "4.15258 1 1.21021";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-5.99638 71.4869 -2.1962";
+      rotation = "-1 0 -0 15";
+      scale = "4.15258 1 1.27768";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-5.99638 72.1634 -1.85933";
+      rotation = "-1 0 -0 30";
+      scale = "4.15258 1 1.22492";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-5.99638 73.0792 -1.47606";
+      rotation = "-1 0 -0 15";
+      scale = "4.15258 1 1.18832";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-5.99638 74.0575 -1.4643";
+      rotation = "1 0 0 0";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-5.99638 75.3847 -1.5732";
+      rotation = "1 0 0 15";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-5.99638 76.397 -1.95718";
+      rotation = "1 0 0 30";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-5.99638 78.1291 -2.95718";
+      rotation = "1 0 0 30";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-5.99638 79.4068 -3.52173";
+      rotation = "1 0 0 15";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-5.99638 80.537 -3.48636";
+      rotation = "1 0 0 0";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-5.99638 81.6196 -3.15966";
+      rotation = "-1 0 -0 15";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-5.99638 82.7972 -2.4389";
+      rotation = "-1 0 -0 30";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-5.99638 84.9317 -1.61111";
+      rotation = "-1 0 -0 15";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-5.99638 86.0174 -1.56692";
+      rotation = "1 0 0 0";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-5.99638 97.7674 -1.56692";
+      rotation = "1 0 0 0";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-5.99638 96.6817 -1.61111";
+      rotation = "-1 0 -0 15";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-5.99638 94.5472 -2.4389";
+      rotation = "-1 0 -0 30";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-5.99638 93.3696 -3.15966";
+      rotation = "-1 0 -0 15";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-5.99638 92.287 -3.48636";
+      rotation = "1 0 0 0";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-5.99638 91.1568 -3.52173";
+      rotation = "1 0 0 15";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-5.99638 89.8791 -2.95718";
+      rotation = "1 0 0 30";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-5.99638 88.147 -1.95718";
+      rotation = "1 0 0 30";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-5.99638 87.1347 -1.5732";
+      rotation = "1 0 0 15";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-5.99638 110.017 -1.56692";
+      rotation = "1 0 0 0";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-5.99638 108.932 -1.61111";
+      rotation = "-1 0 -0 15";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-5.99638 106.797 -2.4389";
+      rotation = "-1 0 -0 30";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-5.99638 105.62 -3.15966";
+      rotation = "-1 0 -0 15";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-5.99638 104.537 -3.48636";
+      rotation = "1 0 0 0";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-5.99638 103.407 -3.52173";
+      rotation = "1 0 0 15";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-5.99638 102.129 -2.95718";
+      rotation = "1 0 0 30";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-5.99638 100.397 -1.95718";
+      rotation = "1 0 0 30";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-5.99638 99.3847 -1.5732";
+      rotation = "1 0 0 15";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-5.99638 117.351 0.193314";
+      rotation = "-1 0 -0 75";
+      scale = "4.15258 3.86156 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-5.99638 115.407 -3.52173";
+      rotation = "1 0 0 15";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-5.99638 114.129 -2.95718";
+      rotation = "1 0 0 30";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-5.99638 112.397 -1.95718";
+      rotation = "1 0 0 30";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-5.99638 111.385 -1.5732";
+      rotation = "1 0 0 15";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-10.2992 118.037 -0.73636";
+      rotation = "1 0 0 0";
+      scale = "8.45541 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-9.99638 80.8847 -1.0732";
+      rotation = "1 0 0 15";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-9.99638 81.772 -1.67369";
+      rotation = "1 0 0 30";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-9.99638 83.5041 -2.67369";
+      rotation = "1 0 0 30";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-9.99638 84.9068 -3.02173";
+      rotation = "1 0 0 15";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-9.99638 86.037 -2.98636";
+      rotation = "1 0 0 0";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-9.99638 87.1196 -2.65966";
+      rotation = "-1 0 -0 15";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-9.99638 79.7674 -1.06692";
+      rotation = "1 0 0 0";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-9.99638 78.8111 -1.59407";
+      rotation = "-1 0 -0 15";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-9.99638 76.7972 -2.37191";
+      rotation = "-1 0 -0 30";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-9.99638 75.3696 -2.65966";
+      rotation = "-1 0 -0 15";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-9.99638 93.5053 -1.55616";
+      rotation = "1 0 0 15";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-9.99638 94.272 -2.1067";
+      rotation = "1 0 0 30";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-9.99638 96.1291 -2.89019";
+      rotation = "1 0 0 30";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-9.99638 97.5921 -3.26321";
+      rotation = "1 0 0 15";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-9.99638 98.787 -2.98636";
+      rotation = "1 0 0 0";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-9.99638 99.8696 -2.65966";
+      rotation = "-1 0 -0 15";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-9.99638 92.5174 -1.06692";
+      rotation = "1 0 0 0";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-9.99638 91.4317 -1.11111";
+      rotation = "-1 0 -0 15";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-9.99638 89.5472 -2.37191";
+      rotation = "-1 0 -0 30";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-9.99638 88.1843 -2.90114";
+      rotation = "-1 0 -0 15";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-9.99638 105.505 -1.55616";
+      rotation = "1 0 0 15";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-9.99638 106.272 -2.1067";
+      rotation = "1 0 0 30";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-9.99638 108.004 -3.1067";
+      rotation = "1 0 0 30";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-9.99638 109.592 -3.26321";
+      rotation = "1 0 0 15";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-9.99638 110.787 -2.98636";
+      rotation = "1 0 0 0";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-9.99638 111.87 -2.65966";
+      rotation = "-1 0 -0 15";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-9.99638 104.517 -1.06692";
+      rotation = "1 0 0 0";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-9.99638 103.496 -1.35259";
+      rotation = "-1 0 -0 15";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-9.99638 101.547 -2.37191";
+      rotation = "-1 0 -0 30";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-9.99638 100.184 -2.90114";
+      rotation = "-1 0 -0 15";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-9.99638 113.423 -2.58842";
+      rotation = "-1 0 -0 30";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-9.99638 114.597 -1.62192";
+      rotation = "-1 0 -0 30";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-9.99638 115.776 -1.07732";
+      rotation = "-1 0 -0 15";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-9.99638 73.537 -2.98636";
+      rotation = "1 0 0 0";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-9.99638 72.4068 -3.02173";
+      rotation = "1 0 0 15";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-9.99638 71.1291 -2.45718";
+      rotation = "1 0 0 30";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Trigger() {
+      position = "-9.99638 69.397 -1.45718";
+      rotation = "1 0 0 30";
+      scale = "4.15258 1 1.20395";
+      dataBlock = "RotatableGravityTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         restoreOnLeave = "0";
+   };
+   new Item() {
+      position = "-6 144 0.5";
+      rotation = "1 0 0 180";
+      scale = "1 1 1";
+      dataBlock = "NestEgg_PQ";
+      collidable = "0";
+      static = "1";
+      rotate = "1";
+         skin = "green";
+   };
+   new SimGroup(AutoInterior_g) {
+         type = "Constructor";
+   };
+   new InteriorInstance() {
+      position = "0 0 0";
+      rotation = "1 0 0 0";
+      scale = "1 1 1";
+      interiorFile = "~/data/interiors_pq/custom/zyphor\'s/PQUP/PQUP 14.dif";
+      useGLLighting = "0";
+      showTerrainInside = "0";
+   };
+};
+//--- OBJECT WRITE END ---
