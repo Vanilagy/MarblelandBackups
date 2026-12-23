@@ -1,0 +1,885 @@
+function clientCbOnMissionLoaded() {
+	new MaterialProperty(XmasSnow_custommaterial) {
+		friction = 3;
+		restitution = 0.2;
+	};
+	addMaterialMapping("smoo_7e3243ed", XmasSnow_custommaterial);
+
+	new MaterialProperty(XmasIce_custommaterial) {
+		friction = 0.03;
+		restitution = 0.95;
+	};
+	addMaterialMapping("smoo_127882aa", XmasIce_custommaterial);
+
+	new MaterialProperty(smoo_d3de66b7_material) {
+		friction = 0.2;
+		restitution = 0;
+		force = 15;
+	};
+	addMaterialMapping("smoo_d3de66b7", smoo_d3de66b7_material);
+}
+
+function clientCbOnMissionEnded() {
+	addMaterialMapping("smoo_7e3243ed", DefaultMaterial);
+	addMaterialMapping("smoo_127882aa", DefaultMaterial);
+   addMaterialMapping("smoo_d3de66b7", DefaultMaterial);
+}
+
+datablock StaticShapeData(EndPad_Jolly : EndPad) {
+	shapeFile = "~/data/shapes/ConnieChristmasSpecial2026/pads/endarea.dts";
+
+	playAnimation = true;
+};
+
+datablock StaticShapeData(StartPad_Jolly : StartPad) {
+	shapeFile = "~/data/shapes/ConnieChristmasSpecial2026/pads/startarea.dts";
+
+	playAnimation = true;
+};
+
+datablock StaticShapeData(Sign_Jolly) {
+	// Mission editor category
+	superCategory = "Scenery";
+	category = "Signs MBP";
+	className = "Sign";
+
+	// Basic Item properties
+	shapeFile = "~/data/shapes/ConnieChristmasSpecial2026/signs/sign.dts";
+	mass = 1;
+	friction = 1;
+	elasticity = 0.3;
+};
+
+datablock StaticShapeData(SignDown_Jolly : Sign_Jolly) {
+	// Mission editor category
+	superCategory = "Scenery";
+	category = "Signs MBP";
+	className = "Sign";
+
+	// Basic Item properties
+	shapeFile = "~/data/shapes/ConnieChristmasSpecial2026/signs/signdown.dts";
+	mass = 1;
+	friction = 1;
+	elasticity = 0.3;
+};
+
+datablock StaticShapeData(SignUp_Jolly: Sign_Jolly) {
+	// Mission editor category
+	superCategory = "Scenery";
+	category = "Signs MBP";
+	className = "Sign";
+
+	// Basic Item properties
+	shapeFile = "~/data/shapes/ConnieChristmasSpecial2026/signs/signup.dts";
+	mass = 1;
+	friction = 1;
+	elasticity = 0.3;
+};
+
+datablock StaticShapeData(SignSide_Jolly: Sign_Jolly) {
+	// Mission editor category
+	superCategory = "Scenery";
+	category = "Signs MBP";
+	className = "Sign";
+
+	// Basic Item properties
+	shapeFile = "~/data/shapes/ConnieChristmasSpecial2026/signs/signside.dts";
+	mass = 1;
+	friction = 1;
+	elasticity = 0.3;
+};
+
+datablock StaticShapeData(SignDownSide_Jolly: Sign_Jolly) {
+	// Mission editor category
+	superCategory = "Scenery";
+	category = "Signs MBP";
+	className = "Sign";
+
+	// Basic Item properties
+	shapeFile = "~/data/shapes/ConnieChristmasSpecial2026/signs/signdown-side.dts";
+	mass = 1;
+	friction = 1;
+	elasticity = 0.3;
+};
+
+datablock StaticShapeData(SignUpSide_Jolly: Sign_Jolly) {
+	// Mission editor category
+	superCategory = "Scenery";
+	category = "Signs MBP";
+	className = "Sign";
+
+	// Basic Item properties
+	shapeFile = "~/data/shapes/ConnieChristmasSpecial2026/signs/signup-side.dts";
+	mass = 1;
+	friction = 1;
+	elasticity = 0.3;
+};
+
+datablock StaticShapeData(Checkpoint_Jolly : checkPoint) {
+	shapeFile = "~/data/shapes/ConnieChristmasSpecial2026/buttons/checkpoint.dts";
+};
+
+datablock ItemData(TimeTravelItem_Jolly : TimeTravelItem) {
+	superCategory = "PowerUps";
+	category = "Marble Blast Gold/Platinum";
+	shapeFile = "~/data/shapes/ConnieChristmasSpecial2026/items/timetravel.dts";
+};
+
+function TimeTravelItem_Jolly::onAdd(%this, %obj) {
+	return TimeTravelItem::onAdd(%this, %obj);
+}
+
+function TimeTravelItem_Jolly::onPickup(%this,%obj,%user,%amount) {
+	return TimeTravelItem::onPickup(%this, %obj, %user, %amount);
+}
+
+datablock ItemData(SuperSpeedItem_Jolly : SuperSpeedItem) {
+	superCategory = "PowerUps";
+	category = "Marble Blast Gold/Platinum";
+	shapeFile = "~/data/shapes/ConnieChristmasSpecial2026/items/superSpeed.dts";
+};
+
+datablock ItemData(AntiGravityItem_Jolly : AntiGravityItem) {
+	superCategory = "PowerUps";
+	category = "Marble Blast Gold/Platinum";
+	shapeFile = "~/data/shapes/ConnieChristmasSpecial2026/items/antiGravity.dts";
+};
+
+function AntiGravityItem_Jolly::onAdd(%this, %obj) {
+	AntiGravityItem::onAdd(%this, %obj);
+}
+
+function AntiGravityItem_Jolly::onPickup(%this, %obj, %user, %amount) {
+	return AntiGravityItem::onPickup(%this, %obj, %user, %amount);
+}
+
+datablock StaticShapeData(TriangleBumper_Jolly : TriangleBumper) {
+	superCategory = "Hazards";
+	category = "Marble Blast Gold/Platinum";
+	shapeFile = "~/data/shapes/ConnieChristmasSpecial2026/bumpers/pball_tri.dts";
+};
+
+//--- OBJECT WRITE BEGIN ---
+new SimGroup(MissionGroup) {
+
+   new ScriptObject(MissionInfo) {
+         artist = "Connie";
+         customRadarRule = "0";
+         desc = "2026 Christmas Special!\nYour role is to help Santa deliver all of the gems in your path to the Christmas Tree! Can you do it?";
+         easterEggHint = "It\'s not that hard to find, genuinely. Just keep looking for it.";
+         game = "Platinum";
+         gameMode = "null";
+         gameType = "SinglePlayer";
+         music = "Xmas Trance.ogg";
+         name = "Santa\'s Helper";
+         platinumTime = "90000";
+         startHelpText = "It\'s time to get jolly!";
+         trivia = "My last level of 2026, which was one of my most productive years in terms of level-building.";
+         type = "Custom";
+         ultimateTime = "45000";
+   };
+   new SimGroup(SceneryGroup) {
+
+      new StaticShape() {
+         position = "-0.249999 0 53.3908";
+         rotation = "1 0 0 0";
+         scale = "3 3 3";
+         dataBlock = "OrbitingClouds";
+            reverse = "0";
+      };
+      new StaticShape() {
+         position = "-19.3592 -128.216 158.397";
+         rotation = "1 0 0 0";
+         scale = "1 1 1";
+         dataBlock = "FlatLargeClouds";
+      };
+   };
+   new Sun() {
+      direction = "0.183179 -0.391857 -0.901606";
+      color = "0.791298 0.791298 0.791298 1";
+      ambient = "0.584078 0.584078 0.584078 1";
+   };
+   new ParticleEmitterNode() {
+      position = "7.25 -8.75 166.15";
+      rotation = "1 0 0 0";
+      scale = "1 1 1";
+      dataBlock = "FireWorkNode";
+      emitter = "Snow2Emitter";
+      velocity = "1";
+   };
+   new ParticleEmitterNode() {
+      position = "-10 9.5 165.9";
+      rotation = "1 0 0 0";
+      scale = "1 1 1";
+      dataBlock = "FireWorkNode";
+      emitter = "Snow1Emitter";
+      velocity = "1";
+   };
+   new InteriorInstance() {
+      position = "-8 -6 0";
+      rotation = "1 0 0 0";
+      scale = "1 1 1";
+      interiorFile = "~/data/interiors_mbp/custom/JollyLevelConester_interior0.dif";
+      useGLLighting = "0";
+      showTerrainInside = "0";
+   };
+   new StaticShape(StartPoint) {
+      position = "-4 -8 0.50225";
+      rotation = "0 0 -1 90";
+      scale = "1 1 1";
+      dataBlock = "StartPad_Jolly";
+   };
+   new Item() {
+      position = "-7.99998 -23.6382 2.0457";
+      rotation = "0 0.258819 0.965926 180";
+      scale = "1 1 1";
+      dataBlock = "SuperSpeedItem_Jolly";
+      collidable = "0";
+      static = "1";
+      rotate = "1";
+         showHelpOnPickup = "0";
+   };
+   new Item() {
+      position = "-32.025 -29.8357 27.8958";
+      rotation = "0 1 0 180";
+      scale = "1 1 1";
+      dataBlock = "AntiGravityItem_Jolly";
+      collidable = "0";
+      static = "1";
+      rotate = "1";
+   };
+   new Item() {
+      position = "-8.025 -33.432 15.95";
+      rotation = "0 0.707107 -0.707107 180";
+      scale = "1 1 1";
+      dataBlock = "AntiGravityItem_Jolly";
+      collidable = "0";
+      static = "1";
+      rotate = "1";
+   };
+   new Item() {
+      position = "-20 -30.4321 46.375";
+      rotation = "0 0.707107 0.707107 180";
+      scale = "1 1 1";
+      dataBlock = "GemItemRed";
+      collidable = "0";
+      static = "1";
+      rotate = "1";
+   };
+   new Item() {
+      position = "-3.96489 -27.3099 30.1098";
+      rotation = "1 0 0 90";
+      scale = "1 1 1";
+      dataBlock = "TimeTravelItem_Jolly";
+      collidable = "0";
+      static = "1";
+      rotate = "1";
+         skin = "base";
+         timeBonus = "3000";
+   };
+   new StaticShape() {
+      position = "-8.36046 -30.482 37.9149";
+      rotation = "0 0.707107 0.707107 180";
+      scale = "1 1 1";
+      dataBlock = "IceSlick1";
+   };
+   new StaticShape() {
+      position = "-11.6665 -30.4655 43.7312";
+      rotation = "0.162678 0.697688 0.697688 161.52";
+      scale = "1 1 1";
+      dataBlock = "IceSlick2";
+   };
+   new StaticShape() {
+      position = "-19.976 -30.482 46.2518";
+      rotation = "-0.281085 0.678598 0.678598 211.4";
+      scale = "1 1 1";
+      dataBlock = "IceSlick3";
+   };
+   new StaticShape() {
+      position = "-27.2587 -30.4655 43.3709";
+      rotation = "0.882742 0.33224 0.33224 97.1276";
+      scale = "1 1 1";
+      dataBlock = "IceSlick2";
+   };
+   new StaticShape() {
+      position = "-31.2425 -30.482 38.1479";
+      rotation = "0.726831 -0.485653 -0.485653 107.978";
+      scale = "1 1 1";
+      dataBlock = "IceSlick3";
+   };
+   new Item() {
+      position = "-50.425 11.25 28.3269";
+      rotation = "-0.250563 0.250563 0.935113 93.841";
+      scale = "1 1 1";
+      dataBlock = "SuperSpeedItem_Jolly";
+      collidable = "0";
+      static = "1";
+      rotate = "1";
+         showHelpOnPickup = "0";
+   };
+   new Item() {
+      position = "-9.1154 41.25 42.7021";
+      rotation = "-0.223919 -0.223919 -0.948536 93.0258";
+      scale = "1 1 1";
+      dataBlock = "GemItemRed";
+      collidable = "0";
+      static = "1";
+      rotate = "1";
+   };
+   new Item() {
+      position = "-32.25 6.5 34.6385";
+      rotation = "1 0 0 0";
+      scale = "1 1 1";
+      dataBlock = "GemItemGreen";
+      collidable = "0";
+      static = "1";
+      rotate = "1";
+   };
+   new StaticShape() {
+      position = "-3.75 31 49.5467";
+      rotation = "-0 -0 1 30";
+      scale = "1 1 1";
+      dataBlock = "Sign_Jolly";
+   };
+   new StaticShape() {
+      position = "-8.59668 31 41.7185";
+      rotation = "-0.114228 0.867648 0.483878 30.4409";
+      scale = "1 1 1";
+      dataBlock = "SignUpSide_Jolly";
+   };
+   new StaticShape() {
+      position = "-44.4808 17.5 31.5156";
+      rotation = "0.236174 0.409065 -0.881412 66.4519";
+      scale = "1 1 1";
+      dataBlock = "Sign_Jolly";
+   };
+   new Item() {
+      position = "-66.1341 -21 54.4822";
+      rotation = "-0.447214 -0.447214 -0.774596 104.478";
+      scale = "1 1 1";
+      dataBlock = "TimeTravelItem_Jolly";
+      collidable = "0";
+      static = "1";
+      rotate = "1";
+         skin = "base";
+         timeBonus = "5000";
+   };
+   new Item() {
+      position = "-6 3 60.05";
+      rotation = "1 0 0 0";
+      scale = "1 1 1";
+      dataBlock = "GemItemRed";
+      collidable = "0";
+      static = "1";
+      rotate = "1";
+   };
+   new Item() {
+      position = "8.00416 2.99581 60.187";
+      rotation = "-0 0 -1 45";
+      scale = "1 1 1";
+      dataBlock = "SuperSpeedItem_Jolly";
+      collidable = "0";
+      static = "1";
+      rotate = "1";
+         showHelpOnPickup = "0";
+   };
+   new Item() {
+      position = "-22.237 -49 45.6378";
+      rotation = "-0.465341 0.465341 0.752938 106.045";
+      scale = "1 1 1";
+      dataBlock = "GemItemGreen";
+      collidable = "0";
+      static = "1";
+      rotate = "1";
+   };
+   new StaticShape() {
+      position = "-19.3663 -53.2419 46.1904";
+      rotation = "4.25952e-17 5.55111e-17 1 105";
+      scale = "1 1 1";
+      dataBlock = "TriangleBumper_Jolly";
+   };
+   new StaticShape() {
+      position = "-17.75 -55.25 45.8596";
+      rotation = "-0 -0 1 15";
+      scale = "1 1 1";
+      dataBlock = "SignUpSide_Jolly";
+   };
+   new Item() {
+      position = "-5.99584 32.9958 49.7755";
+      rotation = "-0 0 -1 45";
+      scale = "1 1 1";
+      dataBlock = "SuperSpeedItem_Jolly";
+      collidable = "0";
+      static = "1";
+      rotate = "1";
+         showHelpOnPickup = "0";
+   };
+   new StaticShape() {
+      position = "-6.63954 -39.5851 46";
+      rotation = "1 0 0 0";
+      scale = "1 1 1";
+      dataBlock = "IceSlick1";
+   };
+   new StaticShape() {
+      position = "-11.1881 -44.072 46.0165";
+      rotation = "2.0717e-16 -5.55112e-17 -1 30";
+      scale = "1 1 1";
+      dataBlock = "IceSlick2";
+   };
+   new StaticShape(EndPoint) {
+      position = "64.75 3 69.5023";
+      rotation = "-0 -0 1 90";
+      scale = "1 1 1";
+      dataBlock = "EndPad_Jolly";
+   };
+   new Trigger() {
+      position = "4.16186 -4.35705 59.8965";
+      rotation = "1 0 0 0";
+      scale = "199.685 144.25 135.616";
+      dataBlock = "InBoundsTrigger";
+      polyhedron = "-0.5000000 -0.5000000 -0.5000000 1.0000000 0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+   };
+   new Trigger() {
+      position = "64.75 3 84";
+      rotation = "1 0 0 0";
+      scale = "15 15 29";
+      dataBlock = "HelpTrigger";
+      polyhedron = "-0.5000000 -0.5000000 -0.5000000 1.0000000 0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         displayonce = "0";
+         extended = "0";
+         persistTime = "5000";
+         text = "Merry Christmas and Happy New Year 2027!";
+   };
+   new Trigger() {
+      position = "-33.9985 22.9922 38.0797";
+      rotation = "1 0 0 0";
+      scale = "4 13.75 5.5";
+      dataBlock = "CheckpointTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         gravity = "0";
+         respawnPoint = "sdasdasd";
+   };
+   new StaticShape(erwwerwer) {
+      position = "-6 -20 46";
+      rotation = "0 5.55111e-17 1 180";
+      scale = "1 1 1";
+      dataBlock = "Checkpoint_Jolly";
+         add = "0.000000 0.000000 3.000000";
+         chkcollide = "0";
+         disableOOB = "0";
+         gravity = "0";
+   };
+   new Trigger() {
+      position = "-7.99969 -17.9936 45.9999";
+      rotation = "1 0 0 0";
+      scale = "4 19 7.5";
+      dataBlock = "CheckpointTrigger";
+      polyhedron = "0.0000000 0.0000000 0.0000000 1.0000000 0.0000000 0.0000000 0.0000000 -1.0000000 0.0000000 0.0000000 0.0000000 1.0000000";
+         gravity = "0";
+         respawnPoint = "gdfgdfsdgf";
+   };
+   new StaticShape() {
+      position = "-4 -18 53.9371";
+      rotation = "0 0 1 240";
+      scale = "1 1 1";
+      dataBlock = "SignDownSide_Jolly";
+   };
+   new StaticShape() {
+      position = "-26.1083 -46.4375 47.1863";
+      rotation = "-1.48742e-17 5.55111e-17 1 210";
+      scale = "1 1 1";
+      dataBlock = "SignCautionCaution";
+   };
+   new StaticShape() {
+      position = "-32 -39 49.9443";
+      rotation = "0 0 1 135";
+      scale = "1 1 1";
+      dataBlock = "Sign_Jolly";
+   };
+   new StaticShape() {
+      position = "-58 -18.75 47.9121";
+      rotation = "0 0 1 225";
+      scale = "1 1 1";
+      dataBlock = "SignUpSide_Jolly";
+   };
+   new StaticShape() {
+      position = "-34.5963 6.79253 59.8017";
+      rotation = "0.0768036 -0.583382 0.808559 116.367";
+      scale = "1 1 1";
+      dataBlock = "SignUpSide_Jolly";
+   };
+   new SimGroup(MustChange_g) {
+
+      new Path() {
+         isLooping = "0";
+
+         new Marker() {
+            position = "0 0 0";
+            rotation = "1 0 0 0";
+            scale = "1 1 1";
+            seqNum = "0";
+            type = "Normal";
+            msToNext = "1000";
+            smoothingType = "Linear";
+         };
+         new Marker() {
+            position = "0 0 0";
+            rotation = "1 0 0 0";
+            scale = "1 1 1";
+            seqNum = "1";
+            type = "Normal";
+            msToNext = "0";
+            smoothingType = "Linear";
+         };
+      };
+   };
+   new StaticShape(RefObject_0) {
+      position = "-31.9008 11.3971 38.0846";
+      rotation = "1 0 0 0";
+      scale = "1 1 1";
+      dataBlock = "Checkpoint_Jolly";
+         chkcollide = "0";
+         disableOOB = "0";
+         gravity = "0";
+   };
+   new StaticShape() {
+      position = "-10.0223 3 55.071";
+      rotation = "0 1 0 30";
+      scale = "1 1 1";
+      dataBlock = "ChristmasLights9T";
+   };
+   new StaticShape() {
+      position = "-0.202501 2.18836 53.2441";
+      rotation = "-0 -1 0 45";
+      scale = "1 1 1";
+      dataBlock = "ChristmasLights9T";
+   };
+   new StaticShape() {
+      position = "-44.2488 -20.3552 54.098";
+      rotation = "-0.0926913 0.704063 -0.704063 21.1828";
+      scale = "1 1 1";
+      dataBlock = "ChristmasLights6T";
+   };
+   new StaticShape() {
+      position = "-12.9467 -6.49952 5.45";
+      rotation = "0 0 1 54.5";
+      scale = "1 1 1";
+      dataBlock = "ChristmasLights9T";
+   };
+   new StaticShape() {
+      position = "-5.5 -4.5 8.06369";
+      rotation = "0 0 1 84.5";
+      scale = "1.03907 1 1";
+      dataBlock = "ChristmasLights9T";
+   };
+   new StaticShape() {
+      position = "-11.25 37.75 48.575";
+      rotation = "0 0 1 60";
+      scale = "1 1 1";
+      dataBlock = "ChristmasLights6T";
+   };
+   new StaticShape() {
+      position = "-16.25 37.75 43.8416";
+      rotation = "2.70237e-08 0.453382 0.891316 33.4639";
+      scale = "1 1 1";
+      dataBlock = "ChristmasLights3T";
+   };
+   new StaticShape() {
+      position = "-23.4726 -15.75 1.39965";
+      rotation = "-0 -1 0 15";
+      scale = "1 1 1";
+      dataBlock = "SnowyBush";
+   };
+   new StaticShape() {
+      position = "-2.75 -34.75 23.1321";
+      rotation = "0.57735 0.57735 0.57735 120";
+      scale = "1 1 1";
+      dataBlock = "SnowyBush";
+   };
+   new StaticShape() {
+      position = "-11.25 -30.75 27.2115";
+      rotation = "0.862856 -0.357407 -0.357407 98.4211";
+      scale = "1 1 1";
+      dataBlock = "SnowyBush";
+   };
+   new StaticShape() {
+      position = "-11.5 -30.75 29.5517";
+      rotation = "0.935113 0.250562 0.250562 93.8391";
+      scale = "1 1 1";
+      dataBlock = "SnowyBush";
+   };
+   new StaticShape() {
+      position = "-29.75 33.25 38.0486";
+      rotation = "1 0 0 0";
+      scale = "1 1 1";
+      dataBlock = "SnowyBush";
+   };
+   new StaticShape() {
+      position = "-19.25 46.5 49.4778";
+      rotation = "1 0 0 0";
+      scale = "1 1 1";
+      dataBlock = "SnowyBush";
+   };
+   new StaticShape() {
+      position = "-7.5 -17.25 53.9131";
+      rotation = "0 0 1 60";
+      scale = "1 1 1";
+      dataBlock = "SnowyBush";
+   };
+   new StaticShape() {
+      position = "-25.5 -43.75 45.8396";
+      rotation = "-0 0 -1 30";
+      scale = "1 1 1";
+      dataBlock = "SnowyBush";
+   };
+   new StaticShape() {
+      position = "-36.25 -21.25 45.8398";
+      rotation = "0 0 1 45";
+      scale = "1 1 1";
+      dataBlock = "SnowyBush";
+   };
+   new StaticShape() {
+      position = "71.75 3 69.438";
+      rotation = "1 0 0 0";
+      scale = "3 3 3";
+      dataBlock = "ChristmasTreeSnowyLong";
+   };
+   new SimGroup(PathNodeGroup) {
+
+      new StaticShape(CameraPath1) {
+         position = "-44.75 -51.25 65.0522";
+         rotation = "0.640973 -0.21927 0.735578 49.8828";
+         scale = "1 1 1";
+         dataBlock = "PathNode";
+            nextNode = "CameraPath1";
+            placed = "1";
+            reverseRotation = "0";
+            timeToNext = "3000";
+            usePosition = "1";
+            useRotation = "1";
+            useScale = "0";
+      };
+   };
+   new SimGroup(MissionData) {
+
+      new Sky(Sky) {
+         position = "336 136 0";
+         rotation = "1 0 0 0";
+         scale = "1 1 1";
+         materialList = "~/data/skies/Winter Vibes/sky_day.dml";
+         cloudHeightPer[0] = "0";
+         cloudHeightPer[1] = "0";
+         cloudHeightPer[2] = "0";
+         cloudSpeed1 = "0.0001";
+         cloudSpeed2 = "0.0002";
+         cloudSpeed3 = "0.0003";
+         visibleDistance = "714";
+         fogDistance = "300";
+         fogColor = "0.6 0.6 0.6 1";
+         fogStorm1 = "0";
+         fogStorm2 = "0";
+         fogStorm3 = "0";
+         fogVolume1 = "-1 -1.73483e+09 -1.73483e+09";
+         fogVolume2 = "-1 -1.73483e+09 -1.73483e+09";
+         fogVolume3 = "-1 -1.73483e+09 -1.73483e+09";
+         fogVolumeColor1 = "128 128 128 -1.73483e+09";
+         fogVolumeColor2 = "128 128 128 -1.73483e+09";
+         fogVolumeColor3 = "128 128 128 -1.73483e+09";
+         windVelocity = "1 0 0";
+         windEffectPrecipitation = "0";
+         SkySolidColor = "0.6 0.6 0.6 1";
+         useSkyTextures = "1";
+         renderBottomTexture = "1";
+         noRenderBans = "1";
+            cloudheightper0 = "0";
+            cloudheightper1 = "0";
+            cloudheightper2 = "0";
+      };
+      new MissionArea(MissionArea) {
+         area = "-360 -648 720 1296";
+         flightCeiling = "300";
+         flightCeilingRange = "20";
+            locked = "true";
+      };
+   };
+   new StaticShape() {
+      position = "-27.25 -53.75 46.0586";
+      rotation = "0 0 -1 105";
+      scale = "0.75 0.75 0.75";
+      dataBlock = "SnowPatch6";
+   };
+   new StaticShape() {
+      position = "-29 -48.25 49.9602";
+      rotation = "0 0 1 60";
+      scale = "1 1 1";
+      dataBlock = "SnowPatch1";
+   };
+   new StaticShape() {
+      position = "-32.5 6.75 34.5523";
+      rotation = "0 0 1 105";
+      scale = "1 1 1";
+      dataBlock = "SnowPatch4";
+   };
+   new Item() {
+      position = "73.16 2.38605 69.5127";
+      rotation = "1 0 0 0";
+      scale = "1 1 1";
+      dataBlock = "snowglobe";
+      collidable = "0";
+      static = "1";
+      rotate = "0";
+   };
+   new StaticShape() {
+      position = "-6 3 58.473";
+      rotation = "1 0 0 0";
+      scale = "5 5 5";
+      dataBlock = "Mistletoes";
+   };
+   new StaticShape() {
+      position = "-5.75 -14 46.1802";
+      rotation = "1 0 0 0";
+      scale = "2 2 2";
+      dataBlock = "SockwGift";
+         skin = "Connie";
+   };
+   new StaticShape() {
+      position = "-31.962 9.0927 35.2821";
+      rotation = "1 0 0 0";
+      scale = "2 2 2";
+      dataBlock = "SockwGift";
+         skin = "ShadowVisions";
+   };
+   new StaticShape() {
+      position = "-8.14696 33.2112 42.9707";
+      rotation = "0 0 1 90.0002";
+      scale = "2 2 2";
+      dataBlock = "SockwGift";
+         skin = "hperks";
+   };
+   new StaticShape() {
+      position = "-13.9078 43.1596 45.7602";
+      rotation = "1 0 0 0";
+      scale = "2 2 2";
+      dataBlock = "SockwGift";
+         skin = "Kalle";
+   };
+   new StaticShape() {
+      position = "-22.1965 -48.9768 47.2289";
+      rotation = "0 0 1 90.0002";
+      scale = "2 2 2";
+      dataBlock = "SockwGift";
+         skin = "Jean";
+   };
+   new StaticShape() {
+      position = "-49.8345 -20.8843 49.2671";
+      rotation = "-0 0 -1 90.0002";
+      scale = "2 2 2";
+      dataBlock = "SockwGift";
+         skin = "Matan";
+   };
+   new StaticShape() {
+      position = "-7.57159 -25.3424 45.9905";
+      rotation = "-0 0 -1 60.0001";
+      scale = "2 2 2";
+      dataBlock = "GiftCrateTeared";
+         skin = "Regcrate5";
+   };
+   new StaticShape() {
+      position = "-4.963 42.2885 49.5611";
+      rotation = "0 0 1 150";
+      scale = "2 2 2";
+      dataBlock = "GiftCrateTeared";
+         skin = "Regcrate2";
+   };
+   new StaticShape() {
+      position = "-39.0065 -22.2029 55.9774";
+      rotation = "0 0 1 60.0001";
+      scale = "2 2 2";
+      dataBlock = "GiftCrateTeared";
+         skin = "Regcrate1";
+   };
+   new StaticShape() {
+      position = "72.7548 3.99709 69.4588";
+      rotation = "0 0 1 90";
+      scale = "2 2 2";
+      dataBlock = "GiftCrateBigNormal";
+         skin = "plaid2";
+   };
+   new StaticShape() {
+      position = "72.3844 1.32301 69.4993";
+      rotation = "0 0 1 60.0001";
+      scale = "2 2 2";
+      dataBlock = "GiftCrateTeared";
+         skin = "Regcrate3";
+   };
+   new StaticShape() {
+      position = "73.1524 2.44337 69.4917";
+      rotation = "0 0 1 120";
+      scale = "2 2 2";
+      dataBlock = "GiftCrateNormalOpen";
+   };
+   new StaticShape() {
+      position = "71.0889 2.02608 69.4588";
+      rotation = "0 0 1 30";
+      scale = "2 2 2";
+      dataBlock = "GiftCrateBigNormal";
+         skin = "plaid3";
+   };
+   new StaticShape() {
+      position = "70.1762 -0.129698 69.4657";
+      rotation = "0 0 1 120";
+      scale = "1 1 1";
+      dataBlock = "GiftBooks";
+   };
+   new StaticShape() {
+      position = "71.1809 3.80383 69.4822";
+      rotation = "-0.300549 -0.124491 -0.945607 47.3107";
+      scale = "1 1 1";
+      dataBlock = "GiftTV";
+   };
+   new StaticShape() {
+      position = "76.7422 9.28662 69.4836";
+      rotation = "0 0 1 60";
+      scale = "1 1 1";
+      dataBlock = "GiftGame";
+   };
+   new StaticShape() {
+      position = "74.7701 -1.60946 69.4902";
+      rotation = "0 0 1 135";
+      scale = "1 1 1";
+      dataBlock = "GiftConsole";
+   };
+   new StaticShape() {
+      position = "69.988 1.58145 69.5213";
+      rotation = "0.409065 -0.236174 0.881412 66.4519";
+      scale = "1 1 1";
+      dataBlock = "TheGameBox";
+   };
+   new StaticShape() {
+      position = "-9.56467 -34.8326 25.077";
+      rotation = "-0.186157 0.694748 0.694745 201.091";
+      scale = "3 3 3";
+      dataBlock = "Snowman";
+   };
+   new StaticShape(sdasdasd) {
+      position = "-31.9008 11.3971 38.0846";
+      rotation = "1 0 0 0";
+      scale = "0 0 0";
+      dataBlock = "checkpoint";
+         chkcollide = "0";
+         disableOOB = "0";
+         gravity = "0";
+         skin = "Checkpoint";
+   };
+   new StaticShape(gdfgdfsdgf) {
+      position = "-6 -20 46";
+      rotation = "0 0 1 180";
+      scale = "0 0 0";
+      dataBlock = "checkpoint";
+         chkcollide = "0";
+         disableOOB = "0";
+         gravity = "0";
+         skin = "Checkpoint";
+   };
+};
+//--- OBJECT WRITE END ---
